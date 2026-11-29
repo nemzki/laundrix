@@ -438,7 +438,6 @@
   font-weight: 700;
 }
 .order-detail__total-row--grand strong { font-size: 1.05rem; }
-.order-detail__notes { margin: 0.6rem 0 0; font-size: 0.9rem; }
 
 .order-detail__timeline { padding-left: 0.95rem; }
 .order-detail__timeline li { padding: 0 0 0.75rem 0.85rem; }

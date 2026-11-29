@@ -30,10 +30,6 @@ html:not(.lp-enhanced) .reveal { opacity:1; transform:none; }
 .lp-progress-1 { transform:scaleX(0.3333333333333333); }
 .lp-progress-2 { transform:scaleX(0.6666666666666666); }
 .lp-progress-3 { transform:scaleX(1); }
-.lp-flashes { position:fixed; top:76px; right:16px; z-index:60; max-width:min(360px,calc(100vw - 32px)); }
-.lp-flash { margin-bottom:8px; padding:12px 16px; border:1px solid var(--border); border-radius:12px; background:var(--card); box-shadow:0 4px 20px #0f27471a; font-size:14px; }
-.lp-flash[data-category=error] { border-color:var(--lx-paint-red-border,#fecaca); color:var(--lx-paint-red-ink,#991b1b); }
-.lp-flash[data-category=success] { border-color:var(--lx-paint-green-border,#a7f3d0); color:var(--lx-paint-green-ink,#065f46); }
 /* Screenshot-led landing hero. All overrides are local to the standalone landing. */
 :root:has(.lx-landing){--background:#f5f8ff;--foreground:#111c40;--primary:#3475f8;--muted-foreground:#5b6b8d;--border:#ccd9f3}
 .landing-header{background:var(--background);border-color:var(--border)}

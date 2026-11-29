@@ -3,7 +3,7 @@ from datetime import datetime
 
 from tests.audit.conftest import add_row
 
-URL = "/settings"
+URL = "/admin/audit-logs/"
 
 
 def page(client, query=""):
@@ -102,7 +102,15 @@ def test_empty_state(admin_client):
     assert "No audit records found" in page(admin_client)
     add_row()
     assert "No audit records found" in page(admin_client, "?q=nobody")
-    assert "Clear filters" in page(admin_client, "?q=nobody")
+    assert "Reset Filters" in page(admin_client, "?q=nobody")
+
+
+def test_search_and_actor_filter_combine(admin_client):
+    add_row(name="Sam Cruz", resource_id="LX-TEST", description="Recorded a payment")
+    add_row(name="Ana Reyes", resource_id="LX-TEST", description="Reversed a payment")
+    html = page(admin_client, "?q=LX-TEST&actor=sam")
+    assert "Recorded a payment" in html and "Reversed a payment" not in html
+    assert "Recorded a payment" in page(admin_client, "?q=recorded")
 
 
 def test_long_text_and_markup_are_escaped(admin_client):

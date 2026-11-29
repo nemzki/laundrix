@@ -10,11 +10,9 @@ body.app.manage-orders-page .page-header p { font-size:13px; line-height:20px; }
 /* Layout and containers. Arrange the main regions and control the space between them. */
 .mo .mo-panel { margin:0; padding:0; border:1px solid var(--border); border-radius:14px; box-shadow:none; overflow:hidden; }
 .mo-controls { padding:16px; }
-.mo-tabs { display:flex; gap:4px; overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; align-items:center; padding-bottom:6px; margin-bottom:8px; }
-.mo-tab { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; padding:6px 8px; border-radius:7px; color:var(--muted); text-decoration:none; font-size:12px; line-height:18px; }
-.mo-tab span { font-size:10px; font-variant-numeric:tabular-nums; border-radius:5px; padding:0 4px; background:var(--lx-paint-muted, #f1f5f9); }
-.mo-tab.is-active { color:var(--lx-paint-text, #0f274a); background:var(--lx-paint-muted, #f1f5f9); box-shadow:inset 0 0 0 1px var(--lx-paint-border, #e2e8f0); }
-.mo-filters { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.mo-filters { display:flex; flex-wrap:wrap; gap:8px; align-items:flex-end; }
+.mo-filter-field { display:grid; gap:4px; min-width:0; }
+.mo-filter-field label { font-size:12px; font-weight:500; }
 /* SEARCH: Size the order search field */
 .mo-search { display:flex; gap:6px; align-items:center; width:320px; max-width:100%; border:1px solid var(--border); border-radius:8px; padding:0 9px; color:var(--muted); }
 .mo-search .input { min-width:0; width:100%; height:34px; min-height:34px; border:0; background:transparent; padding:6px 0; font-size:12px; box-shadow:none; }
@@ -24,7 +22,14 @@ body.app.manage-orders-page .page-header p { font-size:13px; line-height:20px; }
 .mo-search:hover { border-color:var(--lx-paint-muted-text, #94a3b8); }
 .mo-search:focus-within { border-color:var(--border); outline:2px solid var(--lx-primary); outline-offset:1px; }
 .mo-search button { background:none; border:0; color:var(--muted); min-width:28px; min-height:32px; font-size:18px; }
-.mo .mo-payment { width:176px; min-height:36px; padding:6px 10px; font-size:12px; border-radius:8px; }
+.mo :is(.mo-payment, .mo-status-select) { width:176px; min-height:36px; padding:6px 10px; font-size:12px; border-radius:8px; }
+@media(min-width:1024px) {
+  .mo-filter-search { width:clamp(200px, calc(100% - 368px), 320px); }
+  .mo-filter-search .mo-search { width:100%; }
+}
+@media(max-width:767px) {
+  .mo-filter-field, .mo :is(.mo-payment, .mo-status-select) { width:100%; }
+}
 .mo .mo-payment:disabled { color:var(--lx-paint-muted-text, #64748b); background:var(--lx-paint-subtle, #f8fafc); opacity:1; cursor:not-allowed; }
 .mo-clear { font-size:12px; padding:6px; text-decoration:none; }
 .mo-integration-note { font-size:11px; margin:8px 0 0; }

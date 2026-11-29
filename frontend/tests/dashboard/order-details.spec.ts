@@ -13,11 +13,12 @@ async function login(page: Page, role: 'admin' | 'staff') {
   await expect(page).toHaveURL(/dashboard/)
 }
 
-async function create(page: Page) {
+async function create(page: Page, longNotes?: string, useMultipleServices = false) {
   await page.goto('/orders/new')
   const csrf = await page.locator('#wizard').getAttribute('data-csrf') || ''
   const token = await page.locator('#wizard').getAttribute('data-token')
   const spin = await page.locator('input[data-code=spin]').getAttribute('data-id')
+  const wash = useMultipleServices ? await page.locator('input[data-code=wash]').getAttribute('data-id') : null
   const pkg = page.locator('input[data-kind=package]').first()
   const packageId = await pkg.getAttribute('data-id')
   const measurement = await pkg.getAttribute('data-min')
@@ -25,9 +26,10 @@ async function create(page: Page) {
   const customer = (await (await page.request.get('/orders/customers/search?q=Customer%2000')).json()).results[0]
   const payload = {
     submission_token: token, require_customer: true, customer: { id: customer.id }, sms_consent: true,
-    items: [{ kind: 'service', id: spin, quantity: '1', instructions: 'Historical service instructions' }, { kind: 'package', id: packageId, quantity: '1', measurement }],
+    items: [{ kind: 'service', id: spin, quantity: '1', instructions: 'Historical service instructions' },
+      useMultipleServices ? { kind: 'service', id: wash, quantity: '2' } : { kind: 'package', id: packageId, quantity: '1', measurement }],
     extras: extras.map((extra, index) => ({ id: extra.id, mode: index === 0 ? 'paid' : 'customer_supplied', quantity: index === 0 ? '2' : '1' })),
-    notes: 'Preserve order handling instructions',
+    notes: longNotes ?? 'Preserve order handling instructions',
     payment: { arrangement: 'partial', entries: [{ method: 'cash', amount: '30', notes: 'Cash collection note' }, { method: 'gcash', amount: '10', reference: 'DetailsReference123', notes: 'GCash collection note' }] },
   }
   const quote = await (await page.request.post('/orders/new/quote', { headers: { 'X-CSRFToken': csrf }, data: payload })).json()
@@ -75,30 +77,111 @@ async function status(page: Page, value: string, note?: string) {
   await expect(page.locator('.order-tracker__step[aria-current=step]')).toHaveAttribute('data-workflow-status', value)
 }
 
-for (const role of ['admin', 'staff'] as const) for (const width of [320, 768, 1440]) {
+for (const role of ['admin', 'staff'] as const) for (const width of [320, 390, 768, 1024, 1440, 1920]) {
   test(`${role} Order Details layout/data/QR parity at ${width}px`, async ({ page, context }) => {
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     await page.setViewportSize({ width, height: 1000 })
+    const theme = [390, 1024, 1920].includes(width) ? 'dark' : 'light'
+    await page.emulateMedia({ colorScheme: theme })
     await login(page, role)
-    const { quote } = await create(page)
+    const { quote, detailURL } = await create(page)
+    const reference = detailURL.split('/').at(-1)!
+    await page.goto(`/orders/?q=${encodeURIComponent(reference)}`, { waitUntil: 'domcontentloaded' })
+    await expect(page.locator('[data-manage-orders]')).toHaveAttribute('data-state', 'ready')
+    await page.getByRole('link', { name: `View order ${reference}` }).click()
+    const summary = page.locator('#orderSummaryModal')
+    await expect(summary.locator('[data-field=ref]')).toHaveText(reference)
+    await summary.getByRole('link', { name: 'Open Full Order' }).click()
+    await expect(page).toHaveURL(new RegExp(`${detailURL}$`))
+    await page.waitForFunction(() => 'laundrixDialog' in window)
     await expect(page.locator('.order-tracker__label')).toHaveText(labels)
     expect(await page.locator('[data-workflow-status]').evaluateAll(items => items.map(item => item.getAttribute('data-workflow-status')))).toEqual(values)
     await expect(page.locator('.order-tracker__step[aria-current=step]')).toHaveAttribute('data-workflow-status', 'order_received')
-    const main = page.locator('.order-detail__main'), side = page.locator('.order-detail__side')
-    await expect(main.getByRole('heading', { name: 'Laundry Status', exact: true })).toBeVisible()
-    await expect(main.getByRole('heading', { name: 'Laundry Services', exact: true })).toBeVisible()
-    await expect(main.getByRole('heading', { name: 'Payment Information', exact: true })).toBeVisible()
-    await expect(main.getByRole('heading', { name: 'Order Activity', exact: true })).toBeVisible()
-    for (const name of ['Order Information', 'Customer Information', 'SMS Notification', 'QR Tracking']) await expect(side.getByRole('heading', { name, exact: true })).toBeVisible()
-    for (const line of quote.lines) await expect(main).toContainText(line.name)
-    await expect(main).toContainText('Historical service instructions')
-    await expect(side).toContainText('Preserve order handling instructions')
+    await expect(page.locator('html')).toHaveAttribute('data-lx-theme', theme)
+    const cards = page.locator('.order-detail__layout > .card')
+    await expect(cards.getByRole('heading', { level: 2 })).toHaveText(['Laundry Status', 'Order Information', 'QR Tracking', 'SMS Notification'])
+    await expect(cards.first().locator('[data-laundry-status]')).toHaveCount(0)
+    await expect(page.locator('.order-detail__title-row [data-laundry-status]')).toHaveCount(1)
+    await expect(page.locator('.order-detail .card')).toHaveCount(4)
+    await expect(page.locator('.order-detail').getByRole('heading', { name: /Laundry Services|Customer Information|Payment Information|Order Activity/ })).toHaveCount(0)
+    const information = cards.nth(1)
+    await expect(information.locator('dt')).toHaveText(['Customer', 'Contact', 'Received date', 'Received by', 'Balance due'])
+    await expect(information).not.toContainText('Preserve order handling instructions')
+    const header = page.locator('.order-detail-head-actions__btns')
+    await expect(header.locator('.btn')).toHaveText(['History', 'Print Stub', 'Record Payment'])
+    const historyTrigger = header.getByRole('button', { name: 'History', exact: true })
+    const history = page.getByRole('dialog', { name: 'Order History' })
+    for (const dismiss of [
+      () => page.keyboard.press('Escape'),
+      () => history.getByRole('button', { name: 'Close order history' }).click(),
+      () => page.mouse.click(2, 100),
+    ]) {
+      await historyTrigger.click()
+      await expect(history).toBeVisible()
+      await expect(history.locator('.order-detail__timeline li').first()).toBeVisible()
+      await expect(history.locator('#orderHistoryReference')).toHaveText(await page.locator('.order-detail').getAttribute('data-ref') ?? '')
+      await expect.poll(async () => Math.round(await history.evaluate(el => el.getBoundingClientRect().right))).toBe(width)
+      await expect(history).toHaveCSS('width', Math.min(460, width - 12) + 'px')
+      await page.keyboard.press('Tab')
+      expect(await history.evaluate(el => el.contains(document.activeElement))).toBe(true)
+      await dismiss()
+      await expect(history).toBeHidden()
+      await expect(historyTrigger).toBeFocused()
+    }
+    const itemsTrigger = information.getByRole('button', { name: 'Items', exact: true })
+    const paymentTrigger = information.getByRole('button', { name: 'Payment Details', exact: true })
+    const [itemsAction, paymentAction] = await Promise.all([itemsTrigger.boundingBox(), paymentTrigger.boundingBox()])
+    expect(itemsAction!.height).toBe(paymentAction!.height)
+    expect(itemsAction!.width).toBeCloseTo(paymentAction!.width, 0)
+    await itemsTrigger.click()
+    const items = page.getByRole('dialog', { name: 'Order Items', exact: true })
+    await expect(items).toBeVisible()
+    const itemsBox = (await items.locator('.modal-content').boundingBox())!
+    expect(itemsBox.x + itemsBox.width / 2).toBeCloseTo(width / 2, 0)
+    expect(itemsBox.y + itemsBox.height / 2).toBeCloseTo(500, 0)
+    for (const line of quote.lines) await expect(items).toContainText(line.name)
+    await expect(items).toContainText('Historical service instructions')
+    await expect(items.locator('.order-items-notes-section')).toContainText('Preserve order handling instructions')
+    await items.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(items).toBeHidden()
+    await expect(itemsTrigger).toBeFocused()
+    await paymentTrigger.click()
+    const paymentDetails = page.getByRole('dialog', { name: 'Payment Details', exact: true })
+    await expect(paymentDetails).toBeVisible()
+    await expect(paymentDetails.locator('.modal-header .status')).toHaveText('Partially Paid')
+    await expect(paymentDetails.locator('#orderPaymentDetailsSubtitle')).toHaveText(`${reference} · Customer 00`)
+    await expect(paymentDetails.locator('.order-detail__finance dt')).toHaveText(['Total', 'Paid', 'Balance'])
+    const summaryBoxes = await paymentDetails.locator('.order-detail__finance > div').evaluateAll(cells =>
+      cells.map(cell => ({ width: cell.getBoundingClientRect().width, top: cell.getBoundingClientRect().top })))
+    expect(Math.max(...summaryBoxes.map(cell => cell.width)) - Math.min(...summaryBoxes.map(cell => cell.width))).toBeLessThan(1)
+    expect(new Set(summaryBoxes.map(cell => cell.top)).size).toBe(1)
+    const paymentSurface = (await paymentDetails.locator('.modal-content').boundingBox())!
+    expect(paymentSurface.width).toBeLessThanOrEqual(680)
+    expect(paymentSurface.x + paymentSurface.width / 2).toBeCloseTo(width / 2, 0)
     await expect(page.locator('#payment .order-detail__finance dd')).toHaveText([quote.total, quote.payment.received, quote.payment.balance])
+    await expect(paymentDetails.locator('.order-detail__finance dd').last()).toHaveClass('is-unpaid')
+    await expect(paymentDetails.locator('.order-detail__pay-summary dd')).toHaveText('Partial Payment')
     await expect(page.locator('.pay-txn')).toHaveCount(2)
+    await expect(paymentDetails.locator('.pay-txn__heading .pill')).toHaveText(['Cash', 'GCash'])
+    await expect(paymentDetails.locator('.pay-txn__amount')).toHaveText([money(30), money(10)])
+    const transaction = paymentDetails.locator('.pay-txn').first()
+    await expect(transaction.locator('time[datetime]')).toBeVisible()
+    await expect(transaction.locator('.lucide-calendar')).toBeVisible()
+    await expect(transaction.locator('.lucide-user')).toBeVisible()
+    await expect(transaction.locator('.pay-txn__amount')).toHaveCSS('text-align', 'right')
+    expect(await transaction.evaluate(card => card.scrollWidth <= card.clientWidth)).toBe(true)
+    const action = transaction.locator('.pay-txn__action')
+    if (role === 'admin') {
+      await expect(action).toHaveCSS('border-top-width', '1px')
+      await expect(action.getByRole('button', { name: 'Reverse Payment', exact: true }).locator('.lucide-rotate-ccw')).toBeVisible()
+    } else await expect(action).toHaveCount(0)
     await expect(page.locator('#payment')).toContainText('DetailsReference123')
     await expect(page.locator('#payment')).toContainText('GCash collection note')
+    await page.keyboard.press('Escape')
+    await expect(paymentDetails).toBeHidden()
+    await expect(paymentTrigger).toBeFocused()
     await expect(page.locator('[data-confirm-received]')).toHaveCount(1)
     await expect(page.locator('[data-status-update]')).toHaveCount(0)
     await expect(page.locator('#sms')).toContainText('Yes')
@@ -106,8 +189,8 @@ for (const role of ['admin', 'staff'] as const) for (const width of [320, 768, 1
     await expect(page.locator('iframe')).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Printable Order Stub', exact: true })).toHaveCount(0)
     const tracking = await checkQR(page)
-    await page.getByRole('button', { name: 'Copy Tracking Link', exact: true }).click()
-    await expect(page.locator('[data-copy-status]')).toHaveText('Tracking link copied.')
+    await page.getByRole('button', { name: 'Copy Link', exact: true }).click()
+    await expect(page.locator('[data-toast][data-variant=info] [data-toast-title]')).toHaveText('Tracking link copied')
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(tracking)
     const print = page.getByRole('link', { name: 'Print Stub', exact: true })
     expect((await page.request.get(await print.getAttribute('href') || '')).status()).toBe(200)
@@ -124,12 +207,31 @@ for (const role of ['admin', 'staff'] as const) for (const width of [320, 768, 1
     await page.locator('[data-method=cash]').click()
     await page.locator('#recordPaymentModal [data-dialog-dismiss=modal]').first().click()
     await expect(page.locator('#recordPaymentModal')).toBeHidden()
-    const left = (await main.boundingBox())!, right = (await side.boundingBox())!
-    if (width === 1440) {
-      expect(right.x).toBeGreaterThan(left.x + left.width)
-      expect(Math.abs((right.x - left.x - left.width) - 20)).toBeLessThan(1)
-      expect(left.width / (left.width + right.width)).toBeCloseTo(.69, 2)
-    } else expect(right.y).toBeGreaterThan(left.y)
+    const [statusCard, informationCard, qrCard, smsCard] = await Promise.all([0, 1, 2, 3].map(index => cards.nth(index).boundingBox()))
+    const layout = await page.locator('.order-detail__layout').boundingBox()
+    expect(statusCard!.x).toBe(layout!.x)
+    expect(await page.locator('[data-tracking-image]').evaluate(img => getComputedStyle(img).width)).toBe(width < 768 ? '132px' : '156px')
+    if (width >= 1024) {
+      expect(statusCard!.width / (statusCard!.width + informationCard!.width)).toBeCloseTo(0.6, 2)
+      expect(statusCard!.y).toBe(informationCard!.y)
+      expect(statusCard!.height).toBeCloseTo(informationCard!.height, 0)
+      const actions = (await cards.first().locator('.order-detail__actions').boundingBox())!
+      const firstAction = (await cards.first().locator('.order-detail__actions .btn').first().boundingBox())!
+      expect(firstAction.x).toBeCloseTo(statusCard!.x + 17, 0)
+      expect(actions.y + actions.height).toBeCloseTo(statusCard!.y + statusCard!.height - 17, 0)
+      expect(qrCard!.y).toBe(smsCard!.y)
+      expect(qrCard!.x).toBe(statusCard!.x)
+      expect(qrCard!.width).toBeCloseTo(smsCard!.width, 0)
+      expect(informationCard!.x + informationCard!.width).toBeCloseTo(layout!.x + layout!.width, 0)
+      expect(smsCard!.x + smsCard!.width).toBeCloseTo(layout!.x + layout!.width, 0)
+      expect(informationCard!.x - statusCard!.x - statusCard!.width).toBeCloseTo(16, 0)
+      expect(qrCard!.y - Math.max(statusCard!.y + statusCard!.height, informationCard!.y + informationCard!.height)).toBeCloseTo(16, 0)
+    } else {
+      expect([statusCard, informationCard, qrCard, smsCard].map(card => card!.x)).toEqual(Array(4).fill(layout!.x))
+      expect(informationCard!.y).toBeGreaterThan(statusCard!.y)
+      expect(qrCard!.y).toBeGreaterThan(informationCard!.y)
+      expect(smsCard!.y).toBeGreaterThan(qrCard!.y)
+    }
     for (const label of await page.locator('.order-tracker__label').all()) expect(await label.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
@@ -138,28 +240,180 @@ for (const role of ['admin', 'staff'] as const) for (const width of [320, 768, 1
   })
 }
 
-for (const role of ['admin', 'staff'] as const) test(`${role} original receipt/status/payment/reversal workflow stays functional`, async ({ page }) => {
+for (const [role, width] of [['admin', 1440], ['admin', 390], ['staff', 320], ['staff', 1440]] as const) {
+  test(`${role} Order Items shows saved prices and complete notes at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 540 })
+    await page.emulateMedia({ colorScheme: width === 390 ? 'dark' : 'light' })
+    await login(page, role)
+    const notes = ['Wash separately from whites.', '', 'Do not tumble-dry the blue items.',
+      'Check the care label before pressing.', 'Reference: ' + 'ABCD'.repeat(35),
+      'Keep the spare buttons in a labeled bag.'].join('\n')
+    const { quote } = await create(page, notes, width <= 390)
+    const trigger = page.getByRole('button', { name: 'Items', exact: true })
+    const modal = page.getByRole('dialog', { name: 'Order Items' })
+    await trigger.click()
+    const header = modal.locator('.modal-header')
+    await expect(header.locator('.status')).toHaveText('Partially Paid')
+    const reference = await page.locator('.order-detail').getAttribute('data-ref')
+    await expect(header.locator('#orderItemsSubtitle')).toHaveText(`${reference} · Customer 00`)
+    await expect(modal.locator('thead th')).toHaveText(['Item', 'Qty', 'Unit Price', 'Amount'])
+    await expect(modal.locator('.order-items-section')).toHaveText(['Services', 'Extras and Add-ons', 'Notes'])
+    expect(await modal.locator('.order-items-row').count()).toBe(quote.lines.length)
+    for (const line of quote.lines) {
+      const row = modal.locator('.order-items-row').filter({ has: page.getByText(line.name, { exact: true }) })
+      await expect(row.locator('td').nth(1)).toHaveText(`${line.quantity} ${line.unit}`.trim())
+      await expect(row.locator('td').nth(2)).toHaveText(line.unit_price)
+      await expect(row.locator('td').nth(2)).toBeVisible()
+      await expect(row.locator('td').nth(3)).toHaveText(line.line_total)
+      if (line.measurement) await expect(row).toContainText(`${line.measurement} ${line.measurement_unit}`)
+    }
+    await expect(modal.getByText('Customer-supplied', { exact: true })).toHaveCount(0)
+    const savedNotes = modal.locator('.order-items-notes-section p')
+    expect(await savedNotes.textContent()).toBe(notes)
+    await expect(savedNotes).toHaveCSS('white-space', 'pre-wrap')
+    expect(await savedNotes.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await expect(modal.locator('.order-detail__total-row strong')).toHaveText([quote.subtotal, quote.total])
+    await expect(modal.locator('.order-detail__total-row strong').last()).toHaveCSS('text-align', 'right')
+    await expect(modal.getByText('Prices are the ones charged when the order was created.')).toBeVisible()
+    const body = modal.getByRole('region', { name: 'Items and pricing' })
+    await body.evaluate(el => { el.scrollTop = 0 })
+    await page.screenshot({ path: testInfo.outputPath('items-table.png') })
+    const originalHeader = await header.boundingBox()
+    expect(await body.evaluate(el => {
+      el.scrollTop = el.scrollHeight
+      return el.scrollTop > 0 && el.scrollWidth <= el.clientWidth
+    })).toBe(true)
+    expect(await header.boundingBox()).toEqual(originalHeader)
+    const surface = (await modal.locator('.modal-content').boundingBox())!
+    expect(surface.x + surface.width / 2).toBeCloseTo(width / 2, 0)
+    expect(surface.width).toBeLessThanOrEqual(800)
+    if (width >= 1440) expect(surface.width).toBe(800)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({ path: testInfo.outputPath('items-modal.png') })
+    await page.keyboard.press('Escape')
+    await expect(trigger).toBeFocused()
+    await trigger.click()
+    await modal.getByRole('button', { name: 'Close', exact: true }).focus()
+    await page.keyboard.press('Tab')
+    expect(await modal.evaluate(el => el.contains(document.activeElement))).toBe(true)
+    await page.mouse.click(1, 1)
+    await expect(modal).toBeHidden()
+    await expect(trigger).toBeFocused()
+
+    for (const [customer, status] of [['Customer 00', 'Unpaid'], ['Customer 01', 'Paid']]) {
+      const listing = await page.request.get('/orders/?q=' + encodeURIComponent(customer) + '&payment=' + status.toLowerCase())
+      const url = await page.evaluate(html => new DOMParser().parseFromString(html, 'text/html')
+        .querySelector('[data-order-summary]')?.getAttribute('href'), await listing.text())
+      expect(url).toBeTruthy()
+      await page.goto(url!, { waitUntil: 'domcontentloaded' })
+      await trigger.click()
+      await expect(header.locator('.status')).toHaveText(status)
+      await expect(modal).toContainText('No extras on this order.')
+      await expect(modal).toContainText('No order notes.')
+      await modal.getByRole('button', { name: 'Close', exact: true }).click()
+    }
+  })
+}
+
+for (const [role, width] of [['admin', 1440], ['staff', 320]] as const) {
+  test(`${role} Payment Details shows settled, unpaid and long histories at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 540 })
+    await login(page, role)
+    const { csrf, quote, detailURL } = await create(page)
+    for (let index = 0; index < 7; index++) {
+      const response = await page.request.post(`${detailURL}/payments`, {
+        headers: { 'X-CSRFToken': csrf },
+        data: { entries: [{ method: 'cash', amount: '1', notes: `Recorded installment ${index + 1}` }], idempotency_key: `ledger-modal-${detailURL.split('/').at(-1)}-${index}` },
+      })
+      expect(response.ok()).toBe(true)
+      expect(await response.json()).toMatchObject({ ok: true, duplicate: false })
+    }
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    const trigger = page.getByRole('button', { name: 'Payment Details', exact: true })
+    const modal = page.getByRole('dialog', { name: 'Payment Details' })
+    await trigger.click()
+    await expect(modal.locator('.order-detail__finance dd')).toHaveText([quote.total, money(47), money(Number(quote.total_raw) - 47)])
+    await expect(modal.locator('.pay-txn')).toHaveCount(9)
+    await expect(modal.locator('.pay-txn__notes')).toHaveText([
+      'Cash collection note', 'GCash collection note', ...Array.from({ length: 7 }, (_, i) => `Recorded installment ${i + 1}`),
+    ])
+    await expect(modal.locator('.pay-txn__by').last()).toHaveText(`Recorded by ${role === 'admin' ? 'Browser Admin' : 'Sam Cruz'}`)
+    await expect(modal.locator('.pay-txn time')).toHaveCount(9)
+    await expect(modal.locator('.pay-txn__amount').last()).toHaveCSS('text-align', 'right')
+    const body = modal.getByRole('region', { name: 'Payment summary and history' })
+    const header = modal.locator('.modal-header')
+    const position = await header.boundingBox()
+    const close = modal.getByRole('button', { name: 'Close', exact: true })
+    await page.screenshot({ path: testInfo.outputPath('payment-details.png') })
+    expect(await body.evaluate(el => {
+      el.scrollTop = el.scrollHeight
+      return el.scrollTop > 0 && el.scrollWidth <= el.clientWidth
+    })).toBe(true)
+    expect(await header.boundingBox()).toEqual(position)
+    const surface = (await modal.locator('.modal-content').boundingBox())!
+    expect(surface.y).toBeGreaterThanOrEqual(0)
+    expect(surface.y + surface.height).toBeLessThanOrEqual(540)
+    await close.focus()
+    await page.keyboard.press('Tab')
+    expect(await modal.evaluate(el => el.contains(document.activeElement))).toBe(true)
+    await close.click()
+    await expect(trigger).toBeFocused()
+
+    for (const [customer, status, arrangement, values] of [
+      ['Customer 00', 'Unpaid', 'Pay Later', [80, 0, 80]],
+      ['Customer 01', 'Paid', 'Full Payment', [80, 80, 0]],
+    ] as const) {
+      const listing = await page.request.get('/orders/?q=' + encodeURIComponent(customer) + '&payment=' + status.toLowerCase())
+      const url = await page.evaluate(html => new DOMParser().parseFromString(html, 'text/html')
+        .querySelector('[data-order-summary]')?.getAttribute('href'), await listing.text())
+      expect(url).toBeTruthy()
+      await page.goto(url!, { waitUntil: 'domcontentloaded' })
+      await trigger.click()
+      await expect(header.locator('.status')).toHaveText(status)
+      await expect(modal.locator('.order-detail__finance dd')).toHaveText(values.map(money))
+      await expect(modal.locator('.order-detail__finance dd').last()).toHaveClass(status === 'Paid' ? 'is-settled' : 'is-unpaid')
+      await expect(modal.locator('.order-detail__pay-summary dd')).toHaveText(arrangement)
+      if (status === 'Unpaid') await expect(modal.getByText('No payments recorded yet.')).toBeVisible()
+      else await expect(modal.locator('.pay-txn__amount')).toHaveText(money(80))
+      await page.keyboard.press('Escape')
+      await expect(trigger).toBeFocused()
+    }
+  })
+}
+
+for (const role of ['admin', 'staff'] as const) test(`${role} original receipt/status/payment/reversal workflow stays functional`, async ({ page, browser }) => {
   test.setTimeout(90000)
   await login(page, role)
   const { quote, detailURL } = await create(page)
+  await page.goto('about:blank')
+  await page.goto(`${detailURL}#payment`, { waitUntil: 'domcontentloaded' })
+  const recordPayment = page.getByRole('dialog', { name: 'Record Payment', exact: true })
+  await expect(recordPayment).toBeVisible()
+  await recordPayment.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(recordPayment).toBeHidden()
   await page.locator('[data-confirm-received]').click()
   await expect(page.locator('#confirmReceivedModal')).toBeVisible()
   await submitForm(page, '#confirmReceivedForm', `${detailURL}/confirm-received`)
   await expect(page.locator('#confirmReceivedModal')).toBeHidden()
-  await expect(page.locator('#receipt')).toContainText('Received')
+  await expect(page.locator('#receipt')).toHaveCount(0)
+  await expect(page.locator('[data-confirm-received]')).toHaveCount(0)
   for (const value of ['pending_processing', 'processing', 'ready_for_pickup']) await status(page, value)
+  await page.getByRole('button', { name: 'History', exact: true }).click()
   await expect(page.locator('.order-detail__timeline li strong').first()).toHaveText('Ready for Pickup')
+  await page.getByRole('button', { name: 'Close order history' }).click()
   const dark = await page.locator('html').getAttribute('data-lx-theme') === 'dark'
   expect(await page.locator('.order-tracker__step.is-done .order-tracker__marker').first().evaluate(el => getComputedStyle(el).backgroundColor)).toBe(dark ? 'rgb(21, 51, 70)' : 'rgb(224, 242, 254)')
-  await expect(page.locator('#sms .status')).toHaveText('Pending')
+  await expect(page.locator('#sms').getByText('SMS unavailable')).toBeVisible()
+  await page.locator('#sms summary').click()
+  await expect(page.locator('#sms details')).toHaveAttribute('open', '')
   await expect(page.locator('#sms')).toContainText('SMS is disabled. Nothing has been sent')
   await expect(page.locator('[data-sms-retry]')).toHaveCount(0)
   await expect(page.locator('#payment .order-detail__finance dd').nth(1)).toHaveText(quote.payment.received)
   await page.locator('[data-status-update][data-status=picked_up]').click()
-  await expect(page.locator('[data-toast-title]')).toHaveText('Settle the remaining balance first')
+  await expect(page.locator('[data-toast][data-variant=error] [data-toast-title]')).toHaveText('Settle the remaining balance first')
   await expect(page.locator('#statusUpdateModal')).toBeHidden()
   await expect(page.locator('.order-tracker__step[aria-current=step]')).toHaveAttribute('data-workflow-status', 'ready_for_pickup')
-  await page.locator('[data-toast-close]').click()
+  await page.locator('[data-toast][data-variant=error] [data-toast-close]').click()
   await page.locator('[data-dialog-target="#recordPaymentModal"]').click()
   await page.locator('#pa-1').fill(String(Number(quote.total_raw) + 1))
   await page.locator('#record-payment button[type=submit]').click()
@@ -174,6 +428,7 @@ for (const role of ['admin', 'staff'] as const) test(`${role} original receipt/s
   let paid = 70
   await expect(page.locator('#payment .order-detail__finance dd').nth(1)).toHaveText(money(paid))
   if (role === 'admin') {
+    await page.getByRole('button', { name: 'Payment Details', exact: true }).click()
     const reverse = page.locator('[data-reverse-payment]').first()
     const amount = Number((await reverse.getAttribute('data-amount') || '').replace(/[^\d.]/g, ''))
     const action = await reverse.getAttribute('data-action') || ''
@@ -184,6 +439,28 @@ for (const role of ['admin', 'staff'] as const) test(`${role} original receipt/s
     paid -= amount
     await expect(page.locator('#payment .order-detail__finance dd').nth(1)).toHaveText(money(paid))
     await expect(page.locator('.pay-txn')).toHaveCount(5)
+    const paymentTrigger = page.getByRole('button', { name: 'Payment Details', exact: true })
+    await paymentTrigger.click()
+    const ledger = page.getByRole('dialog', { name: 'Payment Details' })
+    await expect(ledger.locator('.pay-txn__value').getByText('Reversed', { exact: true })).toBeVisible()
+    await expect(ledger.locator('.pay-txn__value').getByText('Reversal', { exact: true })).toBeVisible()
+    await expect(ledger).toContainText('Correcting a duplicated collection entry')
+    await expect(ledger.locator('.pay-txn__amount').last()).toHaveText('-' + money(amount))
+    await page.keyboard.press('Escape')
+    const staffContext = await browser.newContext({ baseURL: new URL(page.url()).origin, viewport: { width: 390, height: 720 } })
+    try {
+      const staffPage = await staffContext.newPage()
+      await login(staffPage, 'staff')
+      await staffPage.goto(detailURL, { waitUntil: 'domcontentloaded' })
+      await staffPage.getByRole('button', { name: 'Payment Details', exact: true }).click()
+      const staffLedger = staffPage.getByRole('dialog', { name: 'Payment Details' })
+      await expect(staffLedger.locator('.pay-txn__value').getByText('Reversed', { exact: true })).toBeVisible()
+      await expect(staffLedger.locator('.pay-txn__value').getByText('Reversal', { exact: true })).toBeVisible()
+      await expect(staffLedger).toContainText('Correcting a duplicated collection entry')
+      await expect(staffLedger.locator('[data-reverse-payment]')).toHaveCount(0)
+    } finally {
+      await staffContext.close()
+    }
   } else await expect(page.locator('[data-reverse-payment]')).toHaveCount(0)
   const remaining = Number(quote.total_raw) - paid
   await page.locator('[data-dialog-target="#recordPaymentModal"]').click()
@@ -193,9 +470,10 @@ for (const role of ['admin', 'staff'] as const) test(`${role} original receipt/s
   await expect(page.locator('#record-payment')).toHaveCount(0)
   await expect(page.locator('.page-actions a[href="#record-payment"]')).toHaveCount(0)
   for (const value of ['picked_up', 'completed']) await status(page, value)
-  await expect(page.locator('#payment .status')).toHaveText('Paid')
+  await expect(page.locator('#orderPaymentDetailsModal .status')).toHaveText('Paid')
   if (role === 'admin') {
     await status(page, 'picked_up', 'Correcting premature completion')
+    await page.getByRole('button', { name: 'History', exact: true }).click()
     await expect(page.locator('.order-detail__timeline li').first()).toContainText('Correcting premature completion')
   } else await expect(page.locator('[data-status-update]')).toHaveCount(0)
   await checkQR(page)
@@ -262,7 +540,7 @@ test('configured GCash modal, real server validation, split payment and settings
   expect((await replay.json()).duplicate).toBe(true)
   await expect(page.locator('.pay-txn')).toHaveCount(4)
   await expect(page.locator('#recordPaymentModal')).toHaveCount(0)
-  await expect(page.locator('[data-toast-title]')).toHaveText('Payment recorded')
+  await expect(page.locator('[data-toast][data-variant=success] [data-toast-title]')).toHaveText('Payment recorded')
   await expect(page.locator('#payment .order-detail__finance dd').last()).toHaveText(money(0))
   await expect(page.locator('#payment')).toContainText('VerifiedReference123')
   await expect(page.locator('.order-tracker__step[aria-current=step]')).toHaveAttribute('data-workflow-status', 'order_received')
@@ -284,7 +562,7 @@ test('audit: unpaid later statuses stay outstanding; server-side release guard i
   }
   await page.goto(detailURL)
   await expect(page.locator('.order-tracker__step[aria-current=step]')).toHaveAttribute('data-workflow-status', 'completed')
-  await expect(page.locator('#payment .status')).toHaveText('Partially Paid')
+  await expect(page.locator('#orderPaymentDetailsModal .status')).toHaveText('Partially Paid')
   const outstanding = await page.request.get('/payments/outstanding')
   expect(await outstanding.text()).toContain(`href="${detailURL}"`)
 })

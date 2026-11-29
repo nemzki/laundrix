@@ -1,5 +1,6 @@
 {% extends "core/app_shell.html" %}
 {% from "core/_icons.html" import icon, visual %}
+{% from "core/_lucide.html" import lucide %}
 {% set is_admin = current_user.role == 'admin' %}
 {% block title %}New Order · Laundrix{% endblock %}
 {% block body_class %}{{ super() }} new-order-page{% endblock %}
@@ -302,45 +303,54 @@
       {# FORM: Review the server quote before submitting -#}
       <section class="wstep" data-step="5" data-step-title="Review" hidden>
         <h2 class="wiz-heading">Review Order</h2>
-        <p class="muted wiz-lead">Check everything with the customer before confirming.</p>
-
-        <div class="review-block">
-          <div class="review-section-head"><h3>Customer</h3><button class="review-edit" type="button" data-review-step="1" aria-label="Change customer">Change</button></div>
-          <p id="rev-customer"></p>
-          <dl class="review-sms"><dt>SMS notification</dt><dd id="rev-sms">Not enabled</dd></dl>
-        </div>
-        <div class="review-block">
-          <div class="review-section-head"><h3>Services</h3><button class="review-edit" type="button" data-review-step="2" aria-label="Edit services">Edit</button></div>
-          <div class="table-wrap">
-            <!-- Records displayed in rows under matching column headings. --><table class="table">
-              <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Unit Price</th><th class="num">Amount</th></tr></thead>
+        <p class="review-lead">Confirm the details before saving.</p>
+        <div class="review-grid">
+          <section class="review-block" aria-labelledby="review-customer-heading">
+            <div class="review-section-head"><h3 id="review-customer-heading">{{ lucide('user', 16) }} Customer</h3><button class="review-edit" type="button" data-review-step="1" aria-label="Change customer">Change</button></div>
+            <p class="review-customer-name" id="rev-customer"></p>
+            <dl class="review-pairs">
+              <dt>Contact</dt><dd id="rev-contact"></dd>
+              <dt>SMS notification</dt><dd id="rev-sms">Not enabled</dd>
+            </dl>
+          </section>
+          <section class="review-block" aria-labelledby="review-details-heading">
+            <div class="review-section-head"><h3 id="review-details-heading">{{ icon('orders', 16) }} Order Details</h3><button class="review-edit" type="button" data-review-step="3" aria-label="Edit Details">Edit</button></div>
+            <h4 class="review-instructions-heading">Special Instructions</h4><p id="rev-notes"></p>
+            <ul class="review-instructions" id="rev-item-notes" aria-label="Item instructions" hidden></ul>
+          </section>
+          <section class="review-block review-block-wide" aria-labelledby="review-services-heading">
+            <div class="review-section-head"><h3 id="review-services-heading">Services &amp; Extras</h3><button class="review-edit" type="button" data-review-step="2" aria-label="Edit services">Edit</button></div>
+            <table class="review-items" aria-labelledby="review-services-heading">
+              <thead><tr><th scope="col">Item</th><th scope="col">Qty / Weight</th><th scope="col">Unit Price</th><th scope="col">Amount</th></tr></thead>
               <tbody id="rev-lines"></tbody>
-              <tfoot>
-                <tr><td colspan="3" class="num muted">Subtotal</td><td class="num" id="rev-subtotal"></td></tr>
-                <tr class="total-row"><td colspan="3" class="num">Total</td><td class="num" id="rev-total"></td></tr>
-              </tfoot>
             </table>
-          </div>
-          <p class="hint">The total is calculated by the server when you confirm.</p>
+            <p class="review-subtotal" id="rev-subtotal-row" hidden>Subtotal <strong id="rev-subtotal"></strong></p>
+          </section>
+          <section class="review-block review-block-wide" aria-labelledby="review-payment-heading">
+            <div class="review-section-head"><h3 id="review-payment-heading">Payment Summary</h3><button class="review-edit" type="button" data-review-step="4" aria-label="Edit payment">Edit</button></div>
+            <div id="rev-payment">
+              <dl class="review-payment-facts" id="rev-payment-summary">
+                <div><dt>{{ icon('orders', 14) }} Arrangement</dt><dd id="rev-arrangement"></dd></div>
+                <div><dt>{{ icon('wallet', 14) }} Amount Received</dt><dd id="rev-received"></dd></div>
+                <div><dt>{{ lucide('info', 14) }} Remaining Balance</dt><dd id="rev-balance"></dd></div>
+                <div><dt>{{ lucide('circle-check', 14) }} Payment Status</dt><dd><span class="status" id="rev-payment-status"></span></dd></div>
+              </dl>
+              <ul class="review-list" id="rev-payment-entries" aria-label="Payment entries" hidden></ul>
+            </div>
+          </section>
         </div>
-        <div class="review-block">
-          <div class="review-section-head"><h3>Details</h3><button class="review-edit" type="button" data-review-step="3" aria-label="Edit Details">Edit</button></div>
-          <dl class="kv" id="rev-details"></dl>
-          <h4 class="review-instructions-heading">Special Instructions</h4><p id="rev-notes"></p>
-        </div>
-        <div class="review-block">
-          <div class="review-section-head"><h3>Payment Summary</h3><button class="review-edit" type="button" data-review-step="4" aria-label="Edit payment">Edit</button></div>
-          <dl class="kv" id="rev-payment"></dl>
-        </div>
-        <div class="review-final"><h3>Final confirmation</h3><p class="hint">Confirm the customer, services and payment above. An order reference is assigned after the order is saved.</p></div>
       </section>
 
       <div class="wizard-nav">
+        <div class="review-confirmation" id="review-confirmation" hidden>
+          <p>Final Order Total <strong id="rev-total"></strong></p>
+          <p class="hint">The server checks prices again when you confirm.</p>
+        </div>
         <button type="button" class="btn btn-outline" id="btn-back" hidden>{{ icon('arrow-left', 16) }}<span>Back</span></button>
         <span class="spacer"></span>
         {# WIZARD: Wizard script handles Next and Confirm clicks -#}
         <button type="button" class="btn btn-primary" id="btn-next"><span data-next-label>Next</span>{{ icon('arrow-right', 16) }}</button>
-        <button type="button" class="btn btn-primary" id="btn-confirm" hidden>{{ icon('check', 16) }}<span data-confirm-label>Confirm Order</span></button>
+        <button type="button" class="btn btn-primary" id="btn-confirm" hidden>{{ lucide('check', 16) }}<span data-confirm-label>Confirm Order</span></button>
       </div>
     </div>
 

@@ -29,6 +29,11 @@ for (const role of ['admin','staff'] as const) for (const width of [320,768,1440
   await expect(page.locator('[data-partial-count]')).not.toHaveText('—')
   await expect(page.getByRole('link',{name:'View fully paid orders',exact:true})).toHaveCount(0)
   await expect(page.locator('.page-actions')).toBeHidden()
+  const [paymentFilter, sortFilter] = await Promise.all(
+    ['#ob-payment-filter', '#ob-sort'].map(id => page.locator(id).locator('..').locator('.ob-select-trigger').boundingBox())
+  )
+  expect(paymentFilter!.y).toBeCloseTo(sortFilter!.y, 0)
+  expect(sortFilter!.x - paymentFilter!.x - paymentFilter!.width).toBeCloseTo(12, 0)
   const geometry=await page.locator('.ob-stat').evaluateAll(cards=>cards.map(card=>{
     const box=card.getBoundingClientRect()
     return {top:box.top,width:box.width,height:box.height,offsets:['h2',':scope > strong','p','.ob-stat-icon'].map(selector=>card.querySelector(selector)!.getBoundingClientRect().top-box.top)}
@@ -123,7 +128,7 @@ test('shared modal cash, real GCash configuration, validation, split transaction
   await expect(page.locator('#recordPaymentModal')).toBeHidden(); await ready(page)
   await expect(page.locator(`.ob-rows tr[data-order-ref="${ref}"]`)).toHaveCount(0)
   await expect(page.locator('[data-owing-count]')).toHaveText(String(originalCount-1))
-  await expect(page.locator('[data-ob-toast]')).toContainText('Payment recorded')
+  await expect(page.locator('[data-toast][data-variant=success]')).toContainText('Payment recorded')
   const replay=await page.request.post(`/orders/${ref}/payments`,{headers,data:payload}); expect((await replay.json()).duplicate).toBe(true)
   await page.goto(`/orders/${ref}`)
   await expect(page.locator('#payment [data-payment-status]')).toHaveAttribute('data-payment-status','paid')

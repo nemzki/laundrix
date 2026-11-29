@@ -5,7 +5,7 @@ body.app.outstanding-page .page-header { margin-bottom:24px; gap:16px; }
 body.app.outstanding-page .page-header h1 { font-size:24px; line-height:32px; font-weight:600; }
 body.app.outstanding-page .page-header p { font-size:13px; line-height:20px; }
 .ob { min-width:0; }
-.ob [hidden], .outstanding-page .ob-toast[hidden] { display:none !important; }
+.ob [hidden] { display:none !important; }
 .ob-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-auto-rows:1fr; align-items:stretch; gap:16px; margin-bottom:24px; }
 .ob .ob-stat { position:relative; display:grid; grid-template-rows:auto auto 1fr; margin:0; padding:16px; border-radius:14px; box-shadow:none; min-width:0; gap:0; }
 .outstanding-page .page-actions:empty { display:none; }
@@ -17,12 +17,14 @@ body.app #outstanding-summary .ob-stat h2 { min-height:32px; padding-right:44px;
 .ob .ob-panel { padding:0; border:1px solid var(--border); border-radius:14px; box-shadow:none; overflow:visible; }
 .ob-filters { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-start; padding:16px; }
 .ob-filter-left { display:flex; flex:1 1 360px; min-width:0; flex-wrap:wrap; gap:12px; align-items:center; }
+.ob-filter-pair { display:flex; align-items:center; gap:12px; min-width:0; max-width:100%; }
+.ob-filter-pair .ob-select-wrap { flex-shrink:1; min-width:0; }
 .ob-client-control { display:none; }
 .ob-enhanced .ob-client-control { display:flex; }
 /* FORM: Style form fields and labels */
 .ob-select-wrap { width:190px; max-width:100%; flex:0 0 auto; position:relative; }
 .ob-select-wrap > select { width:100%; min-height:36px; font-size:13px; }
-.ob-sort { width:176px; margin-left:auto; }
+.ob-sort { width:176px; }
 .ob .ob-select-trigger { display:flex; justify-content:space-between; align-items:center; gap:8px; height:36px; min-height:36px; width:100%; padding:6px 10px; border-radius:8px; border:1px solid var(--border); background:var(--lx-paint-surface, #fff); color:var(--lx-paint-text, #0f274a); font-size:13px; font-weight:400; line-height:20px; }
 .ob .ob-select-trigger:hover { border-color:var(--lx-paint-muted-text, #94a3b8); background:var(--lx-paint-subtle, #f8fafc); }
 .ob .ob-select-trigger:focus-visible { outline:2px solid var(--lx-paint-blue, #2563eb); outline-offset:1px; box-shadow:none; }
@@ -78,10 +80,6 @@ body.app #outstanding-summary .ob-stat h2 { min-height:32px; padding-right:44px;
 .ob-skeleton td { height:65px; }
 .ob-skeleton span { display:block; min-width:70px; height:14px; background:var(--lx-paint-border, #e2e8f0); border-radius:4px; animation:ob-pulse 1.4s ease-in-out infinite; }
 .ob-count-error { color:var(--lx-paint-red-ink, #b91c1c); font-size:13px; }
-.outstanding-page .ob-toast { position:fixed; top:76px; right:20px; z-index:1100; background:var(--lx-paint-rose-bg, #fff1f2); border:1px solid var(--lx-paint-rose-border, #fecdd3); border-radius:12px; color:var(--lx-paint-rose-ink, #9f1239); padding:14px 36px 14px 14px; width:360px; max-width:calc(100vw - 32px); font-size:13px; box-shadow:0 4px 16px #0f172a18; }
-.outstanding-page .ob-toast.is-success { background:var(--lx-paint-green-bg, #ecfdf5); border-color:var(--lx-paint-green-border, #a7f3d0); color:var(--lx-paint-green-ink, #065f46); }
-.ob-toast button { position:absolute; top:6px; right:10px; border:0; background:transparent; font-size:20px; color:inherit; }
-.ob-toast p { margin:6px 0 0; }
 /* MODAL: Style the dialog panel and spacing */
 .ob-modal-error { color:var(--lx-paint-red-ink, #b91c1c); }
 /* Describe how the named animation changes at different points in time. */
@@ -90,4 +88,8 @@ body.app #outstanding-summary .ob-stat h2 { min-height:32px; padding-right:44px;
 @media(prefers-reduced-motion:reduce) { .ob-skeleton span { animation:none; } }
 /* RESPONSIVE: Adjust layout on narrower screens */
 @media(max-width:1023px) { .ob-stats { grid-template-columns:minmax(0,1fr); } .ob-filter-left { flex-basis:100%; } }
+@media(max-width:767px) {
+  .ob-filter-pair > :is(.ob-select-wrap, .ob-paid-label) { flex:1 1 0; min-width:0; }
+  .ob-filter-pair .ob-sort .ob-select-menu { left:auto; right:0; }
+}
 @media(max-width:767px) { body.app.outstanding-page:not(.admin-workspace) .content { padding:20px 16px calc(var(--lx-bottom-nav-h) + 24px + env(safe-area-inset-bottom,0px)); } .ob-filters { padding:12px; align-items:stretch; } .ob-footer { align-items:flex-start; } .ob-filter-left { display:grid; grid-template-columns:minmax(0,1fr); } .ob-search { width:100%; max-width:100%; } .ob-select-wrap { width:100%; } .ob-sort { margin-left:0; width:100%; } .ob-sort .ob-select-menu { width:190px; } }

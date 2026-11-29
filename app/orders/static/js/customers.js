@@ -52,13 +52,6 @@
   var name=form.elements.full_name, contact=form.elements.contact_number, duplicate=form.elements.confirm_duplicate;
   var directoryController, profileController, editController, debounce, lastURL=new URL(location.href);
   var selected=null, profileURL=null, viewTrigger=null, editTrigger=null, returnSheet=false, saving=false, mode="add", editId=null, modalReady=false, formReady=false;
-  var toast=document.querySelector("[data-customer-toast]");
-  /* Update the status message that assistive technology can announce. */
-  function announce(title,message) {
-    toast.querySelector("[data-customer-toast-title]").textContent=title;
-    toast.querySelector("[data-customer-toast-message]").textContent=message;toast.hidden=false;
-  }
-  toast.querySelector("[data-customer-toast-close]").addEventListener("click",function(){toast.hidden=true;});
   function safeURL(value) {var url=new URL(value,location.origin);if(url.origin!==location.origin) throw new Error("Invalid customer link.");return url;}
   /* Read the response as JSON so the page can use its values. */
   async function readJSON(url,options) {
@@ -175,7 +168,7 @@
   }
   function openEditor(kind,url,id,fromSheet,trigger) {
     function start() {
-      mode=kind;editId=id;returnSheet=fromSheet;editTrigger=trigger;form.reset();clearErrors();toast.hidden=true;
+      mode=kind;editId=id;returnSheet=fromSheet;editTrigger=trigger;form.reset();clearErrors();
       duplicate.required=false;form.querySelector("[data-customer-duplicate]").hidden=true;
       form.querySelector("[data-duplicate-confirm-label]").textContent=kind==="edit" ? "Use this contact number despite the existing customer match." : "Save a separate customer with this contact number.";
       form.action=safeURL(url);modal.querySelector("#customerModalTitle").textContent=kind==="edit" ? "Edit Customer" : "Add Customer";
@@ -230,9 +223,10 @@
       if(!saved || (mode==="edit" && saved.id!==editId)) throw new Error("Customer save could not be verified. Refresh the directory.");
       selected=saved;profileURL=safeURL(saved.url);if(mode==="add") returnSheet=true;
       saving=false;modalUI.hide();
-      announce(mode==="edit" ? "Customer updated" : "Customer added",saved.full_name+" was saved successfully.");
+      var key = "customer-saved:" + saved.id;
+      window.laundrixToast?.("success", mode==="edit" ? "Customer updated" : "Customer added", saved.full_name+" was saved successfully.", key);
       var refreshed=await loadDirectory(new URL(location.href),false);
-      if(!refreshed) announce("Customer saved",saved.full_name+" was saved. Retry loading the directory to refresh the list.");
+      if(!refreshed) window.laundrixToast?.("success", "Customer saved", saved.full_name+" was saved. Retry loading the directory to refresh the list.", key);
     } catch(error){var area=form.querySelector("[data-customer-errors]");area.textContent=error.message || "The save could not be confirmed. Refresh before retrying.";area.hidden=false;}
     finally {saving=false;enableFields(modalReady && formReady);submit.textContent=mode==="edit" ? "Save Changes" : "Save Customer";}
   });

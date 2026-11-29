@@ -41,6 +41,5 @@
   <footer class="cm-sheet-footer"><button class="btn btn-outline" type="button" data-sheet-edit>{{ icon('edit',16) }} Edit Details</button><a class="btn btn-primary" href="{{ url_for('orders.new_order') }}">{{ icon('plus',16) }} New Order</a></footer>
 </dialog>
 {% include 'orders/_customer_modal.html' %}
-<div class="cm-toast" data-customer-toast role="status" hidden><button type="button" data-customer-toast-close aria-label="Dismiss notification">&times;</button><strong data-customer-toast-title></strong><p data-customer-toast-message></p></div>
 {% endblock %}
 {% block page_scripts %}<script src="{{ url_for('orders.static',filename='js/customers.js') }}" defer></script>{% endblock %}

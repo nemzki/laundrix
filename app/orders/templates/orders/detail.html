@@ -1,5 +1,6 @@
 {% extends "core/app_shell.html" %}
 {% from "core/_icons.html" import icon %}
+{% from "core/_lucide.html" import lucide %}
 {% set laundry_label = order.status|status_label %}
 {% set service_items = order.items|selectattr('item_type', 'equalto', 'service')|list %}
 {% set package_items = order.items|selectattr('item_type', 'equalto', 'package')|list %}
@@ -24,7 +25,7 @@
 {% endfor %}
 
 {% block title %}{{ order.reference }} · Laundrix{% endblock %}
-{% block body_class %}{{ super() }} order-detail-page{% if not is_admin %} order-detail-staff{% endif %}{% endblock %}
+{% block body_class %}{{ super() }} order-detail-page{% endblock %}
 {% block page_head %}
 <link rel="stylesheet" href="{{ url_for('orders.static', filename='css/payment_modal.css') }}"><link rel="stylesheet" href="{{ url_for('orders.static', filename='css/orders.css') }}"><link rel="stylesheet" href="{{ url_for('orders.static', filename='css/order_detail_layout.css') }}">{% endblock %}
 {% block page_title %}<a class="order-detail__back" href="{{ url_for('orders.index') }}">{{ icon('arrow-left', 14) }} Back to Manage Orders</a><span class="order-detail__title-row"><span>{{ order.reference }}</span><span class="status status-{{ order.status|status_tone }}" data-laundry-status="{{ order.status }}" aria-label="Current laundry status">{{ laundry_label }}</span><span class="status status-{{ order.payment_status|payment_status_tone }}" data-payment-status="{{ order.payment_status }}" aria-label="Current payment status">{{ order.payment_status|payment_status_label }}</span></span>{% endblock %}
@@ -32,6 +33,7 @@
 {% block page_actions %}
 <div class="order-detail-head-actions">
   <div class="order-detail-head-actions__btns">
+    <button class="btn btn-outline btn-sm" type="button" aria-haspopup="dialog" aria-controls="orderHistorySheet" aria-expanded="false" data-dialog-target="#orderHistorySheet">{{ lucide('history', 16) }}<span>History</span></button>
     <a class="btn btn-outline btn-sm" href="{{ url_for('orders.stub', reference=order.reference) }}" target="_blank" rel="noopener">{{ icon('printer', 16) }}<span>Print Stub</span></a>
     {% if order.is_payment_tracked and order.balance_due > 0 %}<button class="btn btn-primary btn-sm" type="button" aria-haspopup="dialog" data-dialog-target="#recordPaymentModal">Record Payment</button>{% endif %}
   </div>
@@ -52,29 +54,13 @@
   receiptUrl=url_for('orders.confirm_received',reference=order.reference)
 )|tojson }}</script>
 
-<div class="order-detail__toast" data-detail-toast role="alert" hidden><strong data-toast-title></strong><p data-toast-message></p><button type="button" data-toast-close aria-label="Dismiss notification">&times;</button></div>
 <!-- ORDER: Order workflow, charges, and customer details --><section class="order-detail" aria-label="Order Details"
          data-ref="{{ order.reference }}"
          data-current-status="{{ laundry_label }}" data-balance="{{ order.balance_due if order.is_payment_tracked else 0 }}" data-balance-label="{{ order.balance_due|peso if order.is_payment_tracked else '\u2014' }}" data-detail-url="{{ url_for('orders.detail', reference=order.reference) }}">
 
   <div class="order-detail__layout">
-    <div class="order-detail__main">
-  <div class="order-detail__tracker card" aria-label="Laundry status progress">
-    <div class="order-detail__tracker-head">
-      <h2 class="order-detail__section-title">Laundry Status</h2>
-      <span class="status status-{{ order.status|status_tone }}" data-laundry-status="{{ order.status }}">{{ laundry_label }}</span>
-    </div>
-
-    {% if awaiting_receipt %}
-    <div class="order-detail__gate alert alert-warn" role="status">
-      Confirm that the laundry was received before changing the order status. Receipt confirmation does not affect payment.
-    </div>
-    {% endif %}
-
-    <div class="order-detail__receipt" id="receipt">
-      <span class="pill {{ 'pill-on' if order.received_at else 'pill-warn' }}">{{ 'Received' if order.received_at else 'Awaiting confirmation' }}</span>
-      {% if order.received_at %}<p class="muted">Received {{ order.received_at|localdt }}{% if order.received_by %} by {{ order.received_by.full_name or order.received_by.email }}{% endif %}.</p>{% endif %}
-    </div>
+  <section class="order-detail__tracker card" aria-labelledby="laundry-status-heading">
+    <h2 id="laundry-status-heading" class="order-detail__section-title">Laundry Status</h2>
     <ol class="order-tracker" aria-label="Six-stage laundry workflow">
       {% for s in flow %}
       {% set i = loop.index0 %}
@@ -98,6 +84,18 @@
       {% endfor %}
     </ol>
 
+    {% if awaiting_receipt %}
+    <div class="order-detail__gate alert alert-warn" role="status">
+      Confirm that the laundry was received before changing the order status. Receipt confirmation does not affect payment.
+    </div>
+    <div class="order-detail__receipt" id="receipt">
+      <span class="pill pill-warn">Awaiting confirmation</span>
+    </div>
+    {% endif %}
+
+    {% if move.forward in ('picked_up', 'completed') and order.is_payment_tracked and order.balance_due > 0 %}
+    <p class="order-detail__gate alert alert-warn">Settle the {{ order.balance_due|peso }} balance before releasing or completing this order.</p>
+    {% endif %}
     <div class="order-detail__actions">
       {% if awaiting_receipt %}
       <button class="btn btn-primary" type="button"
@@ -138,194 +136,45 @@
       <p class="muted order-detail__actions-hint">No status changes are available for this order right now.</p>
       {% endif %}
     </div>
-  </div>
+  </section>
 
-      <section class="card order-detail__card">
-        <h2 class="order-detail__section-title">Laundry Services</h2>
-        {% if main_items %}
-        <div class="table-wrap">
-          <!-- Records displayed in rows under matching column headings. --><table class="table order-detail__table">
-            <thead>
-              <tr>
-                <th scope="col">Item</th>
-                <th class="num" scope="col">Qty</th>
-                <th class="num" scope="col">Unit Price</th>
-                <th class="num" scope="col">Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-            {% for i in main_items %}
-              <tr>
-                <td>
-                  <strong>{{ i.name }}</strong>
-                  <span class="sub">{{ 'Package' if i.item_type == 'package' else 'Service' }}</span>
-                  {% if i.description %}<span class="sub">{{ i.description }}</span>{% endif %}
-                  {% if i.measurement %}<span class="sub">{{ i.measurement|qty }} {{ i.measurement_unit }}</span>{% endif %}
-                  {% if i.instructions %}<span class="sub">Note: {{ i.instructions }}</span>{% endif %}
-                </td>
-                <td class="num">{{ i.quantity|qty }} {{ i.unit }}</td>
-                <td class="num">{% if i.customer_supplied %}Customer-supplied{% else %}{{ i.unit_price|peso }}{% endif %}</td>
-                <td class="num">{{ i.line_total|peso }}</td>
-              </tr>
-            {% endfor %}
-            </tbody>
-          </table>
-        </div>
-        {% else %}
-        <p class="muted order-detail__empty">No services or packages on this order.</p>
-        {% endif %}
+    <section class="card order-detail__card" aria-labelledby="order-information-heading">
+      <h2 id="order-information-heading" class="order-detail__section-title">Order Information</h2>
+      <dl class="kv order-detail__kv">
+        <dt>Customer</dt><dd>{{ order.customer_name }}</dd>
+        <dt>Contact</dt><dd><span class="order-detail__phone">{{ order.customer_contact }}</span></dd>
+        <dt>Received date</dt><dd>{{ order.received_at|localdt if order.received_at else 'Awaiting confirmation' }}</dd>
+        <dt>Received by</dt><dd>{{ (order.received_by.full_name or order.received_by.email) if order.received_by else '—' }}</dd>
+        <dt>Balance due</dt><dd{% if order.is_payment_tracked and order.balance_due > 0 %} class="is-unpaid"{% endif %}>{{ order.balance_due|peso if order.is_payment_tracked else 'Not tracked' }}</dd>
+      </dl>
+      <div class="order-detail__info-actions">
+        <button class="btn btn-outline" type="button" aria-haspopup="dialog" aria-controls="orderItemsModal" data-dialog-target="#orderItemsModal">{{ icon('package', 16) }}<span>Items</span></button>
+        <button class="btn btn-outline" type="button" aria-haspopup="dialog" aria-controls="orderPaymentDetailsModal" data-dialog-target="#orderPaymentDetailsModal">{{ icon('wallet', 16) }}<span>Payment Details</span></button>
+      </div>
+    </section>
 
-        <h3 class="subhead">Extras and add-ons</h3>
-        {% if addon_items %}
-        <div class="table-wrap">
-          <table class="table order-detail__table">
-            <thead>
-              <tr>
-                <th scope="col">Extra</th>
-                <th class="num" scope="col">Qty</th>
-                <th class="num" scope="col">Unit Price</th>
-                <th class="num" scope="col">Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-            {% for i in addon_items %}
-              <tr>
-                <td>
-                  <strong>{{ i.name }}</strong>
-                  {% if i.description %}<span class="sub">{{ i.description }}</span>{% endif %}
-                  {% if i.instructions %}<span class="sub">Note: {{ i.instructions }}</span>{% endif %}
-                </td>
-                <td class="num">{{ i.quantity|qty }} {{ i.unit }}</td>
-                <td class="num">{% if i.customer_supplied %}Customer-supplied{% else %}{{ i.unit_price|peso }}{% endif %}</td>
-                <td class="num">{{ i.line_total|peso }}</td>
-              </tr>
-            {% endfor %}
-            </tbody>
-          </table>
+    <section class="card order-detail__card order-detail__qr" aria-labelledby="tracking-heading" data-order-tracking data-stub-url="{{ url_for('orders.stub', reference=order.reference) }}">
+      <h2 id="tracking-heading" class="order-detail__section-title">QR Tracking</h2>
+      <div class="order-detail__tracking-layout">
+        <img data-tracking-image alt="QR code for tracking order {{ order.reference }}" width="156" height="156" hidden>
+        <div class="order-detail__tracking-content">
+          <p class="hint" data-qr-status role="status">Loading the order tracking QR…</p>
+          <label class="tw:sr-only" for="order-tracking-link">Public tracking link</label>
+          <input class="input" id="order-tracking-link" type="text" readonly value="{{ config['APP_BASE_URL'] ~ url_for('tracking.view_order', token=order.tracking_token) }}">
+          <div class="order-detail__tracking-actions">
+            <button type="button" class="btn btn-outline" data-copy-tracking>Copy Link</button>
+            <a class="btn btn-outline" href="{{ config['APP_BASE_URL'] ~ url_for('tracking.view_order', token=order.tracking_token) }}" target="_blank" rel="noopener">Open Tracking</a>
+          </div>
+          <p class="hint" data-copy-status role="status"></p>
         </div>
-        {% else %}
-        <p class="muted order-detail__empty">No extras on this order.</p>
-        {% endif %}
-
-        <div class="order-detail__totals">
-          <div class="order-detail__total-row"><span>Subtotal</span><strong>{{ order.subtotal|peso }}</strong></div>
-          {% if order.discount_total and order.discount_total > 0 %}
-          <div class="order-detail__total-row"><span>Discount</span><strong>-{{ order.discount_total|peso }}</strong></div>
-          {% endif %}
-          <div class="order-detail__total-row order-detail__total-row--grand"><span>Total</span><strong>{{ order.total|peso }}</strong></div>
-        </div>
-        <p class="hint">Prices shown are the prices charged when the order was created.</p>
-      </section>
-      <section class="card order-detail__card" id="payment">
+      </div>
+    </section>
+      <section class="card order-detail__card" id="sms" aria-labelledby="sms-heading">
         <div class="card-head">
-          <h2 class="order-detail__section-title">Payment Information</h2>
-          <span class="status status-{{ order.payment_status|payment_status_tone }}" data-payment-status="{{ order.payment_status }}">{{ order.payment_status|payment_status_label }}</span>
-        </div>
-        {% if order.is_payment_tracked %}
-        <dl class="order-detail__finance">
-          <div><dt>Total Amount</dt><dd>{{ order.total|peso }}</dd></div>
-          <div><dt>Amount Paid</dt><dd>{{ order.amount_paid|peso }}</dd></div>
-          <div><dt>Remaining Balance</dt><dd{% if order.balance_due > 0 %} class="is-unpaid"{% endif %}>{{ order.balance_due|peso }}</dd></div>
-        </dl>
-        <dl class="kv order-detail__kv order-detail__pay-summary">
-          <dt>Payment Arrangement</dt><dd>{{ order.payment_arrangement|arrangement_label }}</dd>
-        </dl>
-
-        <h3 class="subhead">Payment history</h3>
-        <p class="hint">All payments recorded for this order, including corrections.</p>
-        {% if order.payments %}
-        <ul class="pay-txns" aria-label="Payment transactions">
-          {% for p in order.payments %}
-          <li class="pay-txn{% if p.kind == 'reversal' or p.reversal %} is-reversed{% endif %}">
-            <div class="pay-txn__body">
-              <div class="pay-txn__meta">
-                <strong class="pay-txn__reference">Payment #{{ p.id }}</strong>
-                <time datetime="{{ p.paid_at }}">{{ p.paid_at|localdt }}</time>
-                <span class="pay-txn__by">Recorded by {{ (p.recorded_by.full_name or p.recorded_by.email) if p.recorded_by else 'Unknown user' }}</span>
-              </div>
-              <div class="pay-txn__method">
-                <span class="pill">{{ p.method_label }}</span>
-                {% if p.kind == 'reversal' %}<span class="sub">Reverses Payment #{{ p.reverses_payment_id }}</span>{% endif %}
-                {% if p.reference %}<span class="sub">Ref: {{ p.reference }}</span>{% endif %}
-                {% if p.notes %}<span class="sub">{{ p.notes }}</span>{% endif %}
-              </div>
-              <div class="pay-txn__amount num">{% if p.kind == 'reversal' %}-{% endif %}{{ p.amount|peso }}</div>
-            </div>
-            {% if p.kind == 'reversal' or p.reversal or is_admin %}
-            <div class="pay-txn__action">
-              {% if p.kind == 'reversal' %}
-              <span class="pill pill-off">Reversal</span>
-              {% elif p.reversal %}
-              <span class="pill pill-off">Reversed</span>
-              {% elif is_admin %}
-              <button class="btn btn-danger btn-sm" type="button"
-                      data-reverse-payment
-                      data-action="{{ url_for('payments.reverse', payment_id=p.id) }}"
-                      data-amount="{{ p.amount|peso }}"
-                      data-method="{{ p.method_label }}">
-                {{ icon('spin', 16) }} Reverse payment
-              </button>
-              {% endif %}
-            </div>
-            {% endif %}
-          </li>
-          {% endfor %}
-        </ul>
-        {% else %}
-        <p class="muted order-detail__empty">No payments recorded yet.</p>
-        {% endif %}
-
-        {% if order.balance_due > 0 %}<p class="hint">Record a payment using the action at the top of this page.</p>        {% elif order.payment_status == 'paid' %}
-        <p class="muted">This order is fully paid.</p>
-        {% endif %}
-        {% else %}
-        <p class="muted">This order was created before payment recording was introduced, so its payments are not tracked.</p>
-        {% endif %}
-      </section>
-      <section class="card order-detail__card">
-        <h2 class="order-detail__section-title">Order Activity</h2>
-        {% if order.history %}
-        <ol class="timeline order-detail__timeline">
-          {% for h in order.history|reverse %}
-          <li>
-            <strong>{{ h.to_status|status_label }}</strong>
-            <div class="when">
-              {{ h.created_at|localdt }}
-              &middot; {{ (h.changed_by.full_name or h.changed_by.email) if h.changed_by else 'Unknown user' }}
-              {% if h.from_status and h.from_status != h.to_status %}&middot; from {{ h.from_status|status_label }}{% endif %}
-            </div>
-            {% if h.note %}<div class="small">{{ h.note }}</div>{% endif %}
-          </li>
-          {% endfor %}
-        </ol>
-        {% else %}
-        <p class="muted order-detail__empty">No status history recorded yet.</p>
-        {% endif %}
-      </section>
-    </div>
-    <aside class="order-detail__side">
-      <section class="card order-detail__card" aria-labelledby="order-information-heading">
-        <h2 id="order-information-heading" class="order-detail__section-title">Order Information</h2>
-        <dl class="kv order-detail__kv">
-          <dt>Reference</dt><dd>{{ order.reference }}</dd>
-          <dt>Created</dt><dd>{{ order.created_at|localdt }}</dd>
-          <dt>Created By</dt><dd>{{ (order.created_by.full_name or order.created_by.email) if order.created_by else 'Unknown user' }}</dd>
-          <dt class="order-detail__divider">Laundry Status</dt><dd class="order-detail__divider"><span class="status status-{{ order.status|status_tone }}" data-laundry-status="{{ order.status }}">{{ laundry_label }}</span></dd>
-          <dt>Payment Status</dt><dd><span class="status status-{{ order.payment_status|payment_status_tone }}" data-payment-status="{{ order.payment_status }}">{{ order.payment_status|payment_status_label }}</span></dd>
-        </dl>
-        {% if order.notes %}<p class="order-detail__notes"><strong>Special instructions:</strong> {{ order.notes }}</p>{% endif %}
-      </section>
-      <section class="card order-detail__card">
-        <h2 class="order-detail__section-title">Customer Information</h2>
-        <dl class="kv order-detail__kv">
-          <dt>Name</dt><dd>{{ order.customer_name }}</dd>
-          <dt>Contact</dt><dd><span class="order-detail__phone">{{ order.customer_contact }}</span></dd>
-        </dl>
-      </section>
-      <section class="card order-detail__card" id="sms">
-        <div class="card-head">
-          <h2 class="order-detail__section-title">SMS Notification</h2>
-          {% if sms.notification %}
+          <h2 id="sms-heading" class="order-detail__section-title">SMS Notification</h2>
+          {% if not sms.enabled and ((sms.notification and sms.notification.status == "pending") or (not sms.notification and sms.consent)) %}
+          <span class="pill pill-off">SMS unavailable</span>
+          {% elif sms.notification %}
           <span class="status status-{{ sms.tone }}">{{ sms.label }}</span>
           {% else %}
           <span class="pill pill-off">{{ 'Consented' if sms.consent else 'No consent' }}</span>
@@ -340,6 +189,12 @@
           </dd>
           {% if sms.notification %}
           <dt>Recipient</dt><dd>{{ sms.masked }}</dd>
+          {% endif %}
+        </dl>
+        {% if sms.notification %}
+        <details class="order-detail__delivery">
+          <summary>Delivery details</summary>
+          <dl class="kv order-detail__kv">
           <dt>Attempts</dt><dd>{{ sms.notification.attempt_count }}</dd>
           <dt>Last attempt</dt>
           <dd>{{ sms.notification.last_attempt_at|localdt if sms.notification.last_attempt_at else '—' }}</dd>
@@ -349,12 +204,17 @@
           {% if sms.notification.last_error %}
           <dt>Last error</dt><dd>{{ sms.notification.last_error }}</dd>
           {% endif %}
-          {% endif %}
-        </dl>
+          </dl>
+        </details>
+        {% endif %}
         {% if not sms.notification %}
-        <p class="muted">
-          {{ 'A text message will be prepared when this order is first marked Ready for Pickup.' if sms.consent else 'The customer did not ask for an SMS, so none will be sent.' }}
-        </p>
+          {% if not sms.consent %}
+          <p class="muted">The customer did not ask for an SMS, so none will be sent.</p>
+          {% elif sms.enabled %}
+          <p class="muted">A text message will be prepared when this order is first marked Ready for Pickup.</p>
+          {% else %}
+          <p class="muted">SMS is unavailable. A message will be prepared when this order is first marked Ready for Pickup, and sending requires SMS to be enabled.</p>
+          {% endif %}
         {% elif sms.help %}
         <p class="muted">{{ sms.help }}</p>
         {% endif %}
@@ -377,21 +237,189 @@
         </div>
         {% endif %}
       </section>
-      <section class="card order-detail__card order-detail__qr" aria-labelledby="tracking-heading" data-order-tracking data-stub-url="{{ url_for('orders.stub', reference=order.reference) }}">
-        <h2 id="tracking-heading" class="order-detail__section-title">QR Tracking</h2>
-        <img data-tracking-image alt="QR code for tracking order {{ order.reference }}" width="160" height="160" hidden>
-        <p class="hint" data-qr-status role="status">Loading the existing order tracking QR...</p>
-        <label class="tw:sr-only" for="order-tracking-link">Public tracking link</label>
-        <input class="input" id="order-tracking-link" type="text" readonly value="{{ config['APP_BASE_URL'] ~ url_for('tracking.view_order', token=order.tracking_token) }}">
-        <div class="order-detail__tracking-actions">
-          <button type="button" class="btn btn-outline btn-sm" data-copy-tracking>Copy Tracking Link</button>
-          <a class="btn btn-outline btn-sm" href="{{ config['APP_BASE_URL'] ~ url_for('tracking.view_order', token=order.tracking_token) }}" target="_blank" rel="noopener">Open tracking</a>
-        </div>
-        <p class="hint" data-copy-status role="status"></p>
-      </section>
-    </aside>
   </div>
 </section>
+
+<dialog class="offcanvas order-history-sheet" id="orderHistorySheet" aria-labelledby="orderHistoryTitle" aria-describedby="orderHistoryReference">
+  <header class="offcanvas-header tw:flex tw:items-center tw:justify-between">
+    <div>
+      <h2 class="offcanvas-title" id="orderHistoryTitle">Order History</h2>
+      <p class="muted" id="orderHistoryReference">{{ order.reference }}</p>
+    </div>
+    <button type="button" class="btn-close" data-dialog-dismiss="offcanvas" aria-label="Close order history"></button>
+  </header>
+  <div class="offcanvas-body tw:flex-auto tw:overflow-y-auto" tabindex="0" role="region" aria-label="Order activity timeline">
+        {% if order.history %}
+        <ol class="timeline order-detail__timeline">
+          {% for h in order.history|reverse %}
+          <li{% if loop.first %} class="is-latest"{% endif %}>
+            <strong>{{ h.to_status|status_label }}</strong>
+            <div class="when">
+              <time datetime="{{ h.created_at.isoformat() }}">{{ h.created_at|localdt }}</time>
+              &middot; {{ (h.changed_by.full_name or h.changed_by.email) if h.changed_by else 'Unknown user' }}
+              {% if h.from_status and h.from_status != h.to_status %}&middot; from {{ h.from_status|status_label }}{% endif %}
+            </div>
+            {% if h.note %}<div class="small">{{ h.note }}</div>{% endif %}
+          </li>
+          {% endfor %}
+        </ol>
+        {% else %}
+        <p class="muted order-detail__empty">No status history recorded yet.</p>
+        {% endif %}
+  </div>
+</dialog>
+
+{% macro order_data_header(title, title_id, subtitle_id) %}
+  <header class="modal-header order-data-header tw:flex tw:justify-between tw:shrink-0">
+    <div>
+      <div class="order-data-heading">
+        <h2 class="modal-title" id="{{ title_id }}">{{ title }}</h2>
+        <span class="status status-{{ order.payment_status|payment_status_tone }}" data-payment-status="{{ order.payment_status }}">{{ order.payment_status|payment_status_label }}</span>
+      </div>
+      <p class="muted" id="{{ subtitle_id }}">{{ order.reference }} &middot; {{ order.customer_name }}</p>
+    </div>
+    <button type="button" class="btn-close" data-dialog-dismiss="modal" aria-label="Close"></button>
+  </header>
+{% endmacro %}
+
+<dialog class="modal order-detail-data-modal" id="orderItemsModal" aria-labelledby="orderItemsModalTitle" aria-describedby="orderItemsSubtitle">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content tw:flex tw:flex-col tw:min-w-0 order-detail-modal">
+      {{ order_data_header('Order Items', 'orderItemsModalTitle', 'orderItemsSubtitle') }}
+      <div class="modal-body" tabindex="0" role="region" aria-label="Items and pricing">
+        {% macro item_row(item) %}
+          <tr class="order-items-row">
+            <td>
+              <strong>{{ item.name }}</strong>
+              {% if item.item_type != 'addon' %}<span class="sub">{{ 'Package' if item.item_type == 'package' else 'Service' }}</span>{% endif %}
+              {% if item.description and not (item.customer_supplied and item.description == 'Customer-supplied') %}<span class="sub">{{ item.description }}</span>{% endif %}
+              {% if item.measurement is not none %}<span class="sub">{{ item.measurement|qty }} {{ item.measurement_unit or '' }}</span>{% endif %}
+              {% if item.instructions %}<span class="sub order-items-notes">Note: {{ item.instructions }}</span>{% endif %}
+            </td>
+            <td>{{ item.quantity|qty }} {{ item.unit }}</td>
+            <td class="num">{{ item.unit_price|peso }}</td>
+            <td class="num">{{ item.line_total|peso }}</td>
+          </tr>
+        {% endmacro %}
+        <table class="table order-detail__table">
+          <colgroup><col class="order-items-name"><col class="order-items-qty"><col><col></colgroup>
+          <thead><tr>
+            <th scope="col">Item</th>
+            <th scope="col">Qty</th>
+            <th class="num" scope="col">Unit Price</th>
+            <th class="num" scope="col">Amount</th>
+          </tr></thead>
+          <tbody>
+            <tr><th class="order-items-section" colspan="4" scope="rowgroup">Services</th></tr>
+            {% for item in main_items %}
+              {{ item_row(item) }}
+            {% else %}
+              <tr><td colspan="4"><span class="muted">No services or packages on this order.</span></td></tr>
+            {% endfor %}
+          </tbody>
+          <tbody>
+            <tr><th class="order-items-section" colspan="4" scope="rowgroup">Extras and Add-ons</th></tr>
+            {% for item in addon_items %}
+              {{ item_row(item) }}
+            {% else %}
+              <tr><td colspan="4"><span class="muted">No extras on this order.</span></td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        <section class="order-items-notes-section" aria-labelledby="orderItemsNotesTitle">
+          <h3 class="order-items-section" id="orderItemsNotesTitle">Notes</h3>
+          {% if order.notes %}
+          <p class="order-items-notes">{{ order.notes }}</p>
+          {% else %}
+          <p class="muted">No order notes.</p>
+          {% endif %}
+        </section>
+        <div class="order-detail__totals">
+          <div class="order-detail__total-row"><span>Subtotal</span><strong>{{ order.subtotal|peso }}</strong></div>
+          {% if order.discount_total and order.discount_total > 0 %}
+          <div class="order-detail__total-row"><span>Discount</span><strong>-{{ order.discount_total|peso }}</strong></div>
+          {% endif %}
+          <div class="order-detail__total-row order-detail__total-row--grand"><span>Total</span><strong>{{ order.total|peso }}</strong></div>
+        </div>
+        <p class="hint order-items-pricing-note">{{ lucide('info', 16) }}<span>Prices are the ones charged when the order was created.</span></p>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<dialog class="modal order-detail-data-modal" id="orderPaymentDetailsModal" aria-labelledby="orderPaymentDetailsModalTitle" aria-describedby="orderPaymentDetailsSubtitle">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content tw:flex tw:flex-col tw:min-w-0 order-detail-modal">
+      {{ order_data_header('Payment Details', 'orderPaymentDetailsModalTitle', 'orderPaymentDetailsSubtitle') }}
+      <div class="modal-body" tabindex="0" role="region" aria-label="Payment summary and history">
+        <section id="payment" aria-label="Recorded payments">
+          {% if order.is_payment_tracked %}
+          <dl class="order-detail__finance">
+            <div><dt>Total</dt><dd>{{ order.total|peso }}</dd></div>
+            <div><dt>Paid</dt><dd>{{ order.amount_paid|peso }}</dd></div>
+            <div><dt>Balance</dt><dd class="{{ 'is-unpaid' if order.balance_due > 0 else 'is-settled' }}">{{ order.balance_due|peso }}</dd></div>
+          </dl>
+          <dl class="kv order-detail__kv order-detail__pay-summary">
+            <dt>Payment arrangement</dt><dd>{{ order.payment_arrangement|arrangement_label }}</dd>
+          </dl>
+
+          <h3 class="subhead">Payment history</h3>
+          <p class="hint">Including reversed payments and corrections.</p>
+          {% if order.payments %}
+          <ul class="pay-txns" aria-label="Payment transactions">
+            {% for p in order.payments %}
+            <li class="pay-txn{% if p.kind == 'reversal' or p.reversal %} is-reversed{% endif %}">
+              <div class="pay-txn__body">
+                <div class="pay-txn__meta">
+                  <div class="pay-txn__heading">
+                    <strong class="pay-txn__reference">Payment #{{ p.id }}</strong>
+                    <span class="pill pill-off">{{ p.method_label }}</span>
+                  </div>
+                  <div class="pay-txn__detail">{{ lucide('calendar', 13) }}<time datetime="{{ p.paid_at.isoformat() }}">{{ p.paid_at|localdt }}</time></div>
+                  <div class="pay-txn__detail">{{ lucide('user', 13) }}<span class="pay-txn__by">Recorded by {{ (p.recorded_by.full_name or p.recorded_by.email) if p.recorded_by else 'Unknown user' }}</span></div>
+                  {% if p.kind == 'reversal' %}<span>Reverses Payment #{{ p.reverses_payment_id }}</span>{% endif %}
+                  {% if p.reference %}<span>Ref: {{ p.reference }}</span>{% endif %}
+                  {% if p.notes %}<span class="pay-txn__notes">{{ p.notes }}</span>{% endif %}
+                </div>
+                <div class="pay-txn__value">
+                  <div class="pay-txn__amount num">{% if p.kind == 'reversal' %}-{% endif %}{{ p.amount|peso }}</div>
+                  {% if p.kind == 'reversal' %}
+                  <span class="pill pill-warn">Reversal</span>
+                  {% elif p.reversal %}
+                  <span class="pill pill-warn">Reversed</span>
+                  {% endif %}
+                </div>
+              </div>
+              {% if is_admin and p.kind != 'reversal' and not p.reversal %}
+              <div class="pay-txn__action">
+                <button class="btn btn-danger btn-sm" type="button"
+                        data-reverse-payment
+                        data-action="{{ url_for('payments.reverse', payment_id=p.id) }}"
+                        data-amount="{{ p.amount|peso }}"
+                        data-method="{{ p.method_label }}">
+                  {{ lucide('rotate-ccw', 14) }} Reverse Payment
+                </button>
+              </div>
+              {% endif %}
+            </li>
+            {% endfor %}
+          </ul>
+          {% else %}
+          <p class="muted order-detail__empty">No payments recorded yet.</p>
+          {% endif %}
+
+          {% if order.balance_due > 0 %}<p class="hint">Record a payment using the action at the top of this page.</p>
+          {% elif order.payment_status == 'paid' %}
+          <p class="muted">This order is fully paid.</p>
+          {% endif %}
+          {% else %}
+          <p class="muted">This order was created before payment recording was introduced, so its payments are not tracked.</p>
+          {% endif %}
+        </section>
+      </div>
+    </div>
+  </div>
+</dialog>
 
 {% include 'payments/_record_payment_modal.html' %}
 <!-- FORM: Submit the selected laundry status --><dialog class="modal" id="statusUpdateModal" aria-labelledby="statusUpdateModalLabel">

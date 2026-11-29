@@ -55,7 +55,6 @@
 .lx-react.lx-staff .staff-pagination { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; padding:14px 16px; border-top:1px solid var(--lx-paint-border, #e2e8f0); color:var(--lx-paint-muted-text, #64748b); font-size:12px; }
 .lx-react.lx-staff .staff-pagination > div { display:flex; align-items:center; gap:10px; }
 .lx-react.lx-staff .staff-error { display:flex; flex-wrap:wrap; gap:8px; align-items:center; color:var(--lx-paint-red-ink, #991b1b); background:var(--lx-paint-red-bg, #fef2f2); padding:12px; border-radius:8px; font-size:13px; }
-.lx-react.lx-staff .staff-toast { position:fixed; z-index:1090; top:76px; right:20px; display:flex; align-items:center; gap:12px; max-width:calc(100vw - 32px); padding:10px 14px; background:var(--lx-paint-green-bg, #ecfdf5); color:var(--lx-paint-green-ink, #065f46); border:1px solid var(--lx-paint-green-border, #a7f3d0); border-radius:10px; font-size:13px; }
 .lx-react.lx-staff .staff-menu { z-index:1080; min-width:190px; }
 .lx-react.lx-staff .staff-menu [data-slot=dropdown-menu-item] { min-height:36px; gap:8px; padding:7px 9px; border-radius:7px; font-size:13px; }
 .lx-react.lx-staff .staff-menu [data-slot=dropdown-menu-item]:focus-visible { outline:2px solid var(--lx-paint-blue, #2563eb); outline-offset:-2px; }

@@ -32,28 +32,21 @@ test('3/1/2/0-result fixtures retain columns and natural height through repeated
     const status = url.searchParams.get('status') || ''
     const query = url.searchParams.get('q') || ''
     const matching = source.filter(row => (!status || row.status === status) && row.text.includes(query.toLowerCase()))
-    const body = await page.evaluate(({ empty, source, matching, status, query }) => {
+    const body = await page.evaluate(({ empty, source, matching }) => {
       const doc = new DOMParser().parseFromString(empty, 'text/html')
       const results = doc.querySelector<HTMLElement>('[data-orders-results]')!
-      const tabs = doc.querySelector('.mo-tabs')!
+      const laundry = doc.querySelector<HTMLSelectElement>('#orders-status')!
       results.dataset.total = String(matching.length)
       if (matching.length) results.querySelector('.mo-rows')!.innerHTML = matching.map(row => row.html).join('')
       const [range, total] = results.querySelectorAll('.mo-footer > span strong')
       range.textContent = matching.length ? `1–${matching.length}` : '0–0'
       total.textContent = String(matching.length)
-      for (const tab of tabs.querySelectorAll<HTMLAnchorElement>('.mo-tab')) {
-        const value = tab.dataset.status || ''
-        const params = new URLSearchParams()
-        if (query) params.set('q', query)
-        if (value) params.set('status', value)
-        tab.setAttribute('href', params.size ? `/orders/?${params}` : '/orders/')
-        tab.classList.toggle('is-active', status === value)
-        if (status === value) tab.setAttribute('aria-current', 'page')
-        else tab.removeAttribute('aria-current')
-        tab.querySelector('span')!.textContent = String(source.filter(row => !value || row.status === value).length)
+      for (const option of laundry.options) {
+        const count = source.filter(row => !option.value || row.status === option.value).length
+        option.textContent = option.textContent!.replace(/\(\d+\)$/, `(${count})`)
       }
-      return results.outerHTML + tabs.outerHTML
-    }, { empty, source, matching, status, query })
+      return results.outerHTML + laundry.outerHTML
+    }, { empty, source, matching })
     await route.fulfill({ contentType: 'text/html', body })
   })
 
@@ -64,8 +57,7 @@ test('3/1/2/0-result fixtures retain columns and natural height through repeated
   const ready = () => expect(root).toHaveAttribute('data-state', 'ready')
   const columns = () => headers.evaluateAll(cells => cells.map(cell => cell.getBoundingClientRect().width))
   const selectStatus = async (status: string) => {
-    const tab = status ? `.mo-tab[data-status="${status}"]` : '.mo-tab:not([data-status])'
-    await root.locator(tab).click({ timeout: 5000 })
+    await root.getByRole('combobox', { name: 'Laundry Status' }).selectOption(status)
     await expect(page).toHaveURL(url => (url.searchParams.get('status') || '') === status)
     await ready()
   }

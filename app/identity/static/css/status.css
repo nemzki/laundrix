@@ -117,21 +117,3 @@
 .idv-history-link:is(:hover, :focus-visible) { background: var(--muted); color: var(--lx-text); }
 .idv-history-link:is(:hover, :focus-visible) .idv-history-date { text-decoration: underline; }
 .idv-history-link:focus-visible { outline-offset: -2px; }
-
-.idv-toasts {
-  position: fixed;
-  z-index: 10;
-  inset: auto 0 calc(1rem + env(safe-area-inset-bottom, 0px));
-  width: min(100% - 2rem, 25rem);
-  margin-inline: auto;
-  pointer-events: none;
-}
-.idv-toast {
-  padding: .875rem 1rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--lx-surface);
-  color: var(--lx-text);
-  font-size: .875rem;
-}
-.idv-toast .lucide { flex: none; margin-top: .15rem; color: var(--primary); }

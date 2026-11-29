@@ -80,12 +80,12 @@ test('consent POST keeps the existing hosted redirect and return flow', async ({
   await expect(page).toHaveURL(/\/identity\/$/)
   await expect(page.locator('[data-idv-status]')).not.toHaveAttribute('data-idv-status', 'verified')
   await page.getByRole('button', { name: 'Check status', exact: true }).click()
-  const feedback = page.locator('.idv-toasts')
+  const viewport = page.locator('#laundrix-toasts')
+  const feedback = viewport.locator('[data-toast][data-variant=info]')
   await expect(feedback).toContainText('Just checked. Please wait a few seconds before checking again.')
-  await expect(feedback).toHaveCSS('position', 'fixed')
-  await expect(feedback).toHaveAttribute('aria-live', 'polite')
-  await expect(page.locator('.flash-stack')).toHaveCount(0)
-  await expect(feedback.locator('[data-idv-toast]')).toBeHidden()
+  await expect(viewport).toHaveCSS('position', 'fixed')
+  await expect(feedback.getByRole('status')).toBeVisible()
+  await expect(feedback).toBeHidden({ timeout: 10000 })
 })
 
 test('System theme follows live OS changes on status and consent pages', async ({ page }) => {

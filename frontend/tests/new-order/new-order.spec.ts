@@ -37,10 +37,11 @@ async function confirm(page: Page) {
   expect(body).not.toHaveProperty('dueAt')
   expect(body).not.toHaveProperty('ready_time')
   await expect(page).toHaveURL(/\/orders\/[^/]+\/confirmation$/)
+  await expect(page.locator('#laundrix-toasts [data-variant=success]')).toContainText('Order saved successfully.')
   return { body, redirect: new URL(page.url()).pathname }
 }
 
-for (const role of ['admin', 'staff'] as const) for (const width of [320, 768, 1440]) {
+for (const role of ['admin', 'staff'] as const) for (const width of [320, 390, 768, 1024, 1440]) {
   test(`${role}: five steps, Back/Continue, real full payment at ${width}px`, async ({ page }) => {
     const errors: string[] = []; const qrRequests: string[] = []
     page.on('pageerror', error => errors.push(error.message))
@@ -49,7 +50,7 @@ for (const role of ['admin', 'staff'] as const) for (const width of [320, 768, 1
       Object.assign(window, { orderCsp: [] as string[] })
       document.addEventListener('securitypolicyviolation', event => (window as unknown as { orderCsp: string[] }).orderCsp.push(`${event.effectiveDirective}: ${event.blockedURI}`))
     })
-    await page.setViewportSize({ width, height: 1000 })
+    await page.setViewportSize({ width, height: width === 1440 ? 900 : 1000 })
     await login(page, role)
     await expect(page.locator('.wstep')).toHaveCount(5)
     expect(await page.locator('.wstep').evaluateAll(elements => elements.map(element => element.getAttribute('data-step-title')))).toEqual(['Customer', 'Services', 'Details', 'Payment', 'Review'])
@@ -83,7 +84,10 @@ for (const role of ['admin', 'staff'] as const) for (const width of [320, 768, 1
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
     await page.screenshot({ path: `test-results/new-order/${role}-${width}-services.png`, fullPage: true })
     await wash(page, '2')
-    await page.locator('#order-notes').fill('Order handling note')
+    const notes = width === 390
+      ? 'Order handling note\nKeep delicate items separate.\n'.repeat(8).trimEnd()
+      : 'Order handling note\nKeep delicate items separate.'
+    await page.locator('#order-notes').fill(notes)
     await next(page, 4)
     await expect(page.locator('#pay-due')).toHaveText('₱160.00')
     await expect(page.locator('#side-total')).toHaveText('₱160.00')
@@ -93,15 +97,56 @@ for (const role of ['admin', 'staff'] as const) for (const width of [320, 768, 1
     await expect(page.locator('[data-pay-amount=cash]')).toHaveValue('160.00')
     await page.locator('[data-pay-notes=cash]').fill('Counter collection')
     await next(page, 5)
-    await expect(page.locator('.wstep[data-step="5"] input, .wstep[data-step="5"] textarea, .wstep[data-step="5"] select')).toHaveCount(0)
+    const review = page.locator('.wstep[data-step="5"]')
+    await expect(summary).toBeHidden()
+    await expect(review.locator('input, textarea, select')).toHaveCount(0)
+    await expect(review.getByRole('columnheader')).toHaveText(['Item', 'Qty / Weight', 'Unit Price', 'Amount'])
+    const [customerCard, detailsCard, linesCard, paymentCard] = await Promise.all(
+      (await review.locator('.review-block').all()).map(card => card.boundingBox()))
+    expect(linesCard!.width).toBeCloseTo(paymentCard!.width, 0)
+    if (width >= 900) {
+      expect(customerCard!.y).toBeCloseTo(detailsCard!.y, 0)
+      expect(detailsCard!.x).toBeGreaterThan(customerCard!.x)
+    } else expect(detailsCard!.y).toBeGreaterThan(customerCard!.y)
+    expect(linesCard!.y).toBeGreaterThan(detailsCard!.y)
+    expect(paymentCard!.y).toBeGreaterThan(linesCard!.y)
     await expect(page.locator('#rev-customer')).toContainText('Customer 00')
-    await expect(page.locator('#rev-notes')).toHaveText('Order handling note')
+    await expect(page.locator('#rev-contact')).toHaveText('09170000000')
+    await expect(page.locator('#rev-sms')).toHaveText('Not enabled')
+    expect(await page.locator('#rev-notes').textContent()).toBe(notes)
+    await expect(page.locator('#rev-notes')).toHaveCSS('white-space', 'pre-wrap')
+    await expect(page.locator('#rev-lines tr').first().getByRole('cell')).toHaveText(['2 load', '₱80.00', '₱160.00'])
     await expect(page.locator('#rev-total')).toHaveText('₱160.00')
+    await expect(page.locator('#rev-subtotal-row')).toBeHidden()
     await expect(page.locator('#rev-payment')).toContainText('Counter collection')
+    await expect(page.locator('#rev-payment [data-payment-status]')).toHaveText('Paid')
+    await expect(page.locator('#rev-received')).toHaveText('₱160.00')
+    await expect(page.locator('#rev-balance')).toHaveText('₱0.00')
+    const footer = page.locator('.wizard-nav')
+    await expect(footer).toHaveCSS('position', 'sticky')
+    if (width === 1440) {
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+      const reviewPanel = (await page.locator('.wizard-main').boundingBox())!
+      expect(reviewPanel.y + reviewPanel.height).toBeLessThanOrEqual(900)
+    }
+    if (width < 768) {
+      const bottomNav = page.getByRole('navigation', { name: 'Primary mobile navigation' })
+      const [footerBox, navBox] = await Promise.all([footer.boundingBox(), bottomNav.boundingBox()])
+      expect(footerBox!.y + footerBox!.height).toBeLessThanOrEqual(navBox!.y)
+    }
+    if (width === 390) {
+      await review.getByRole('button', { name: 'Edit payment' }).click()
+      await step(page, 4)
+      await expect(summary).toBeVisible()
+      await expect(page.locator('[data-pay-notes=cash]')).toHaveValue('Counter collection')
+      await next(page, 5)
+      await expect(summary).toBeHidden()
+    }
     await page.locator('#btn-back').click(); await step(page, 4)
+    await expect(summary).toBeVisible()
     await expect(page.locator('[data-pay-amount=cash]')).toHaveValue('160.00')
     await page.locator('#btn-back').click(); await step(page, 3)
-    await expect(page.locator('#order-notes')).toHaveValue('Order handling note')
+    await expect(page.locator('#order-notes')).toHaveValue(notes)
     await page.locator('#btn-back').click(); await step(page, 2)
     await page.locator('#btn-back').click(); await step(page, 1)
     await expect(page.locator('#cust-picked')).toContainText('Customer 00')
@@ -164,6 +209,17 @@ for (const width of [320, 1440]) test(`Details quantities, instructions and live
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
   await page.screenshot({ path: `test-results/new-order/details-${width}.png`, fullPage: true })
+  await page.locator('#btn-back').click(); await step(page, 2)
+  const dry = page.locator('input[data-code=dry]')
+  await dry.locator('..').click()
+  await next(page, 3)
+  await page.locator(`[data-detail="service:${await dry.getAttribute('data-id')}:quantity"]`).fill('1')
+  await next(page, 4)
+  await arrangement(page, 'pay_later'); await next(page, 5)
+  await expect(page.locator('#rev-lines tr')).toHaveCount(2)
+  await expect(page.locator('#rev-lines').getByRole('rowheader', { name: 'Wash' })).toBeVisible()
+  await expect(page.locator('#rev-lines').getByRole('rowheader', { name: 'Dry' })).toBeVisible()
+  await expect(page.locator('#rev-total')).toHaveText('₱235.00')
 })
 
 test('new customer validation, duplicate suggestion and explicit override remain server-backed', async ({ page }) => {
@@ -227,6 +283,14 @@ test('package coverage, weight validation, paid and customer-supplied add-ons re
   await expect(page.locator('#pay-due')).toHaveText('₱400.00')
   await arrangement(page, 'pay_later'); await next(page, 5)
   await expect(page.locator('#rev-lines')).toContainText('Customer-supplied')
+  await expect(page.locator('#rev-lines tr')).toHaveCount(3)
+  await expect(page.locator('#rev-lines tr').first().getByRole('cell').first()).toContainText(/2 .*4 /)
+  await page.getByRole('button', { name: 'Edit services' }).click()
+  await step(page, 2)
+  await expect(pack).toBeChecked()
+  await expect(extras.nth(1).locator('input[value=customer_supplied]')).toBeChecked()
+  await next(page, 3); await next(page, 4); await next(page, 5)
+  await expect(page.locator('#rev-total')).toHaveText('₱400.00')
   const { body } = await confirm(page)
   expect(body.items).toHaveLength(1)
   expect(body.extras).toHaveLength(2)
@@ -258,9 +322,12 @@ test('configured reference-required method and payment notes persist through the
     await page.locator(`[data-pay-ref="${created.code}"]`).fill('REF_31/AB')
     await page.locator(`[data-pay-notes="${created.code}"]`).fill('Original ledger note')
     await next(page, 5)
+    await expect(page.locator('#rev-payment-entries')).toContainText('Ref. REF_31/AB')
+    await expect(page.locator('#rev-payment-entries')).toContainText('Original ledger note')
     const { redirect } = await confirm(page)
     await page.goto(redirect.replace('/confirmation', ''))
-    await expect(page.getByText('Original ledger note', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Payment Details', exact: true }).click()
+    await expect(page.getByRole('dialog', { name: 'Payment Details' }).getByText('Original ledger note', { exact: true })).toBeVisible()
   } finally {
     const disabled = await page.request.post(`/payments/methods/${created.id}/toggle`, { headers: { 'X-CSRFToken': csrf! } })
     expect(disabled.status()).toBe(200)

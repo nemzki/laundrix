@@ -211,12 +211,6 @@
   line-height: 1.45;
 }
 
-/* Flash messages sit better on white auth pages */
-.lx-auth ~ .flash-stack,
-body.lx-auth .flash-stack {
-  top: 4.5rem;
-}
-
 /* Legacy admin_login.html compatibility */
 .auth-card {
   width: min(100%, 400px);
@@ -399,7 +393,6 @@ body.lx-auth .flash-stack {
   border-bottom: 1px solid var(--lx-border);
   background: var(--lx-surface);
 }
-.lx-auth:has(.lx-face-screen:not([hidden])) > .flash-stack { display: none; }
 .lx-face-screen__header .lx-logo__mark { height: 40px; width: auto; }
 .lx-face-screen__main {
   min-width: 0;

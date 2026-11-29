@@ -1,3 +1,4 @@
+import { showToast } from '../lib/toast'
 /** Display the catalog and coordinate opening editors, saving changes, and refreshing the list. */
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -23,7 +24,7 @@ function CatalogIcon({row}:{row:CatalogRow}) {
 export function Catalog({initial,onReady}:{initial:CatalogData;onReady:()=>void}) {
   const [data,setData]=useState(initial),[kind,setKind]=useState<ViewKind>(initial.tab),[query,setQuery]=useState('')
   const [editor,setEditor]=useState<{kind:Kind;row:CatalogRow|null;url:string}|null>(null),[form,setForm]=useState<CatalogForm|null>(null),[formVersion,setFormVersion]=useState(0)
-  const [pending,setPending]=useState(false),[loading,setLoading]=useState(false),[error,setError]=useState(''),[formError,setFormError]=useState(''),[notice,setNotice]=useState('')
+  const [pending,setPending]=useState(false),[loading,setLoading]=useState(false),[error,setError]=useState(''),[formError,setFormError]=useState('')
   const [confirmation,setConfirmation]=useState<CatalogRow|null>(null)
   const lock=useRef(false),lastTrigger=useRef<HTMLElement|null>(null)
   const rows=kind==='all' ? data.rows : data.rows.filter(row=>row.kind===kind)
@@ -43,13 +44,13 @@ export function Catalog({initial,onReady}:{initial:CatalogData;onReady:()=>void}
     const target=row?.kind || createKind || (kind==='all' ? 'services' : kind)
     if(!target) return
     lastTrigger.current=(event?.currentTarget as HTMLElement) || document.activeElement as HTMLElement
-    setNotice('');setForm(null);setFormError('');setEditor({kind:target,row,url:row?.edit || data.create[target]})
+    setForm(null);setFormError('');setEditor({kind:target,row,url:row?.edit || data.create[target]})
   }
   async function refresh() {setLoading(true);setError('');try{setData(await fetchCatalog(data.index))}catch(reason){setError(reason instanceof Error ? reason.message : 'Catalog unavailable.')}finally{setLoading(false)}}
   async function toggle(row:CatalogRow) {
     if(lock.current) return
-    lock.current=true;setPending(true);setError('');setConfirmation(null);setNotice('')
-    try{const saved=await toggleAvailability(row,!row.active,data.index);setData(saved);setNotice(`${row.name} availability saved.`)}catch(reason){setError(reason instanceof Error ? reason.message : 'Availability was not confirmed.')}
+    lock.current=true;setPending(true);setError('');setConfirmation(null)
+    try{const saved=await toggleAvailability(row,!row.active,data.index);setData(saved);showToast('success','Availability updated',`${row.name} availability saved.`)}catch(reason){setError(reason instanceof Error ? reason.message : 'Availability was not confirmed.')}
     finally{lock.current=false;setPending(false)}
   }
   // ERROR: Save changes and handle server validation
@@ -59,7 +60,7 @@ export function Catalog({initial,onReady}:{initial:CatalogData;onReady:()=>void}
     try {
       const result=await saveForm(form,body)
       if('form' in result){setForm(result.form);setFormVersion(value=>value+1);return}
-      setData(result.data);setNotice(`${titles[editor.kind]} saved successfully.`);setEditor(null)
+      setData(result.data);showToast('success','Catalog updated',`${titles[editor.kind]} saved successfully.`);setEditor(null)
     } catch(reason){setFormError(reason instanceof Error ? reason.message : 'Saving could not be confirmed.')}
     finally{lock.current=false;setPending(false)}
   }
@@ -77,7 +78,6 @@ export function Catalog({initial,onReady}:{initial:CatalogData;onReady:()=>void}
           <TableCell><div className="flex items-center gap-2"><Switch aria-label={`Available: ${row.name}`} checked={row.active} disabled={pending} onCheckedChange={()=>{if(row.active)setConfirmation(row);else void toggle(row)}} /><span className="text-xs text-muted-foreground">{row.active ? 'Enabled':'Disabled'}</span></div></TableCell><TableCell className="text-right"><Button variant="outline" onClick={event=>begin(row,event)} disabled={pending}><Pencil size={14} /> Edit</Button></TableCell></TableRow>)}{!shown.length && <TableRow><TableCell colSpan={6} className="py-10 text-center text-muted-foreground">{query ? 'No entries match your filters.' : `No ${searchLabel} yet.`}</TableCell></TableRow>}</TableBody></Table>}
       </TabsContent>
     </Card></Tabs>
-    {notice && <div role="status" className="catalog-toast"><span>{notice}</span><Button variant="ghost" size="icon-sm" aria-label="Dismiss notification" onClick={()=>setNotice('')}>×</Button></div>}
     {/* Keep this interaction in a separate panel over the current view. */}<Dialog open={Boolean(editor)} onOpenChange={open=>{if(!open && !pending)setEditor(null)}}><DialogContent className={`catalog-dialog ${editor && !editor.row ? `catalog-dialog-add ${editor.kind==='services' ? 'catalog-dialog-add-service' : ''}` : ''}`} onEscapeKeyDown={event=>{if(pending)event.preventDefault()}} onPointerDownOutside={event=>{if(pending)event.preventDefault()}} onCloseAutoFocus={event=>{event.preventDefault();if(lastTrigger.current?.isConnected)lastTrigger.current.focus()}}>
       <DialogHeader className="catalog-dialog-header"><DialogTitle>{editor?.row ? 'Edit':'Add'} {editor ? singular[editor.kind].replace(/^./,letter=>letter.toUpperCase()) : ''}</DialogTitle><DialogDescription>{editor?.row || editor?.kind==='services' ? 'Price changes apply to new orders only.' : 'Enter the catalog details below. Availability follows the existing New Order rules.'}</DialogDescription></DialogHeader>
       {formError && <div role="alert" className="catalog-error"><span>{formError}</span>{!form && <Button variant="outline" onClick={()=>{setFormError('');setEditor(previous=>previous ? {...previous}:null)}}>Retry</Button>}</div>}

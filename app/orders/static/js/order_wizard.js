@@ -29,6 +29,13 @@
   var $ = function (sel, ctx) { return (ctx || root).querySelector(sel); };
   var $$ = function (sel, ctx) { return Array.prototype.slice.call((ctx || root).querySelectorAll(sel)); };
 
+  var bottomNavigation = document.querySelector(".lx-bottom-nav");
+  if (bottomNavigation) {
+    new ResizeObserver(function () {
+      root.style.setProperty("--review-bottom-nav-height", bottomNavigation.getBoundingClientRect().height + "px");
+    }).observe(bottomNavigation);
+  }
+
   function el(tag, attrs, text) {
     var n = document.createElement(tag);
     Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); });
@@ -73,6 +80,10 @@
   function show(n) {
     quoteRevision += 1; clearTimeout(quoteTimer);
     step = n;
+    var reviewing = n === TOTAL_STEPS;
+    root.dataset.activeStep = String(n);
+    $(".wizard-side").hidden = reviewing;
+    $("#review-confirmation").hidden = !reviewing;
     $$(".wstep").forEach(function (s) { s.hidden = Number(s.dataset.step) !== n; });
     // Legacy class support if old markup remains
     $$(".step-pill").forEach(function (p) {
@@ -82,8 +93,8 @@
     });
     syncProgress(n);
     $("#btn-back").hidden = n === 1;
-    $("#btn-next").hidden = n === TOTAL_STEPS;
-    $("#btn-confirm").hidden = n !== TOTAL_STEPS;
+    $("#btn-next").hidden = reviewing;
+    $("#btn-confirm").hidden = !reviewing;
     clearErrors();
     if (n === 4) syncPayment();
     if (shown) {
@@ -473,51 +484,72 @@
   function syncReviewConsent() {
     $("#rev-sms").textContent = $("#sms-consent").checked ? "Enabled" : "Not enabled";
   }
-  function kv(dl, term, value) { dl.appendChild(el("dt", {}, term)); dl.appendChild(el("dd", {}, value)); }
 
-  /* Populate the final review with the current order and quote details. */
+  function reviewLine(name, amount, details) {
+    var row = el("li", { "class": "review-line" });
+    var copy = el("div", { "class": "review-line-copy" });
+    copy.appendChild(el("strong", {}, name));
+    details.filter(Boolean).forEach(function (detail) {
+      copy.appendChild(el("span", { "class": "review-line-meta" }, detail));
+    });
+    row.appendChild(copy);
+    row.appendChild(el("strong", { "class": "review-line-amount" }, amount));
+    return row;
+  }
+
+  /* Populate the final review with the current order and server quote. */
   function renderReview(data) {
-    var c = custMode === "existing" && customer ? customer.full_name + " \u00b7 " + customer.contact_number
-      : $("#new-name").value.trim() + " \u00b7 " + $("#new-contact").value.trim() + " (new customer)";
-    $("#rev-customer").textContent = c;
+    var existing = custMode === "existing" && customer;
+    $("#rev-customer").textContent = existing ? customer.full_name : $("#new-name").value.trim() + " (new)";
+    $("#rev-contact").textContent = existing ? customer.contact_number : $("#new-contact").value.trim();
     syncReviewConsent();
     $("#rev-notes").textContent = $("#order-notes").value.trim() || "None";
-    var details = $("#rev-details"); details.textContent = "";
+
+    var instructions = $("#rev-item-notes"), lines = $("#rev-lines");
+    instructions.replaceChildren(); lines.replaceChildren();
     data.lines.forEach(function (line) {
-      kv(details, line.name, line.quantity + " " + line.unit + (line.measurement ? " · " + line.measurement + " " + line.measurement_unit : ""));
+      var quantity = line.quantity + " " + line.unit;
+      if (line.instructions) {
+        var note = el("li");
+        note.appendChild(el("strong", {}, line.name + ": "));
+        note.appendChild(el("span", {}, line.instructions));
+        instructions.appendChild(note);
+      }
+      var row = el("tr"), item = el("th", { scope: "row" }), measure = el("td", {}, quantity);
+      item.appendChild(el("strong", {}, line.name));
+      if (line.description) item.appendChild(el("span", { "class": "review-line-meta" }, line.description));
+      if (line.customer_supplied && line.description !== "Customer-supplied") {
+        item.appendChild(el("span", { "class": "review-line-meta" }, "Customer-supplied"));
+      }
+      if (line.measurement) {
+        measure.appendChild(el("span", { "class": "review-line-meta" }, line.measurement + " " + line.measurement_unit));
+      }
+      row.append(item, measure, el("td", {}, line.unit_price), el("td", {}, line.line_total));
+      lines.appendChild(row);
     });
-    var body = $("#rev-lines"); body.textContent = "";
-    data.lines.forEach(function (l) {
-      var tr = el("tr"), td = el("td");
-      td.appendChild(el("strong", {}, l.name));
-      var detail = l.description || "";
-      if (l.measurement) detail += (detail ? " \u00b7 " : "") + l.measurement + " " + l.measurement_unit;
-      if (detail) td.appendChild(el("span", { "class": "sub" }, detail));
-      if (l.instructions) td.appendChild(el("span", { "class": "sub" }, "Note: " + l.instructions));
-      tr.appendChild(td);
-      tr.appendChild(el("td", { "class": "num" }, l.quantity + " " + l.unit));
-      tr.appendChild(el("td", { "class": "num" }, l.customer_supplied ? "Customer-supplied" : l.unit_price));
-      tr.appendChild(el("td", { "class": "num" }, l.line_total));
-      body.appendChild(tr);
-    });
+    instructions.hidden = !instructions.childElementCount;
+    $("#rev-subtotal-row").hidden = data.subtotal === data.total;
     $("#rev-subtotal").textContent = data.subtotal;
     $("#rev-total").textContent = data.total;
 
-    var p = data.payment, dl = $("#rev-payment");
-    dl.textContent = "";
-    if (p) {
-      kv(dl, "Arrangement", p.arrangement_label);
-      kv(dl, "Total Amount", data.total);
-      if (p.entries.length) {
-        var entered = buildPayment().entries;
-        p.entries.forEach(function (e, i) {
-          kv(dl, e.method, e.amount + (e.reference ? " (ref. " + e.reference + ")" : ""));
-          if (entered[i] && entered[i].notes) kv(dl, e.method + " notes", entered[i].notes);
-        });
-      } else { kv(dl, "Payment Method", "None (nothing collected now)"); }
-      kv(dl, "Amount Received", p.received);
-      kv(dl, "Remaining Balance", p.balance);
-      kv(dl, "Payment Status", p.status_label);
+    var payment = data.payment, facts = $("#rev-payment-summary"), entries = $("#rev-payment-entries");
+    facts.hidden = !payment;
+    entries.replaceChildren();
+    entries.hidden = !payment || !payment.entries.length;
+    if (payment) {
+      $("#rev-arrangement").textContent = payment.arrangement_label;
+      $("#rev-received").textContent = payment.received;
+      $("#rev-balance").textContent = payment.balance;
+      var status = $("#rev-payment-status");
+      status.textContent = payment.status_label;
+      status.dataset.paymentStatus = payment.status;
+      var entered = buildPayment().entries;
+      payment.entries.forEach(function (entry, index) {
+        entries.appendChild(reviewLine(entry.method, entry.amount, [
+          entry.reference ? "Ref. " + entry.reference : "",
+          entered[index] && entered[index].notes
+        ]));
+      });
     }
   }
 

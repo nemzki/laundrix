@@ -12,7 +12,7 @@
     status.textContent = "Tracking QR unavailable. Use Print Stub or Open tracking.";
   }
   image.addEventListener("error", unavailable);
-  image.addEventListener("load", function () { image.hidden = false; status.textContent = "Scan to view this order's public tracking page."; });
+  image.addEventListener("load", function () { image.hidden = false; status.textContent = "Scan to track this order."; });
   fetch(root.dataset.stubUrl, { credentials: "same-origin" }).then(function (response) {
     if (!response.ok) throw new Error("Stub unavailable");
     return response.text();
@@ -32,23 +32,23 @@
     field.focus(); field.select();
     var copied = false;
     try { copied = document.execCommand("copy"); } catch { /* Manual copy remains available. */ }
-    copyStatus.textContent = copied ? "Tracking link copied." : "Select and copy the tracking link above.";
+    if (copied) showCopied();
+    else copyStatus.textContent = "Select and copy the tracking link above.";
+  }
+  function showCopied() {
+    copyStatus.textContent = "";
+    window.laundrixToast?.("info", "Tracking link copied");
   }
   root.querySelector("[data-copy-tracking]").addEventListener("click", function () {
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(field.value).then(function () { copyStatus.textContent = "Tracking link copied."; }).catch(fallbackCopy);
+      navigator.clipboard.writeText(field.value).then(showCopied).catch(fallbackCopy);
     } else fallbackCopy();
   });
 
   var details = document.querySelector(".order-detail");
-  var toast = document.querySelector("[data-detail-toast]");
   function notify(title, message, success) {
-    toast.querySelector("[data-toast-title]").textContent = title;
-    toast.querySelector("[data-toast-message]").textContent = message;
-    toast.classList.toggle("is-success", Boolean(success));
-    toast.hidden = false;
+    window.laundrixToast?.(success ? "success" : "error", title, message);
   }
-  toast.querySelector("[data-toast-close]").addEventListener("click", function () { toast.hidden = true; });
   var noticeKey = "laundrix-payment-notice:" + details.dataset.ref;
   try {
     var savedNotice = sessionStorage.getItem(noticeKey);
@@ -90,7 +90,12 @@
       .finally(function () { checking = false; });
   }, true);
 
-  window.LaundrixPayments.mount(document.getElementById("recordPaymentModal"), {
+  var recordPayment = document.getElementById("recordPaymentModal");
+  window.LaundrixPayments.mount(recordPayment, {
     balance: details.dataset.balance, reference: details.dataset.ref, notify: notify
   });
+  if (window.location.hash === "#payment") {
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    window.laundrixDialog(recordPayment || document.getElementById("orderPaymentDetailsModal")).show();
+  }
 })();

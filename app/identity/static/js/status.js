@@ -39,7 +39,3 @@ window.addEventListener('pageshow', () => {
     showLoading(refreshButton, false);
   }
 });
-
-document.querySelectorAll('[data-idv-toast]').forEach(toast => {
-  window.setTimeout(() => { toast.hidden = true; }, 3500);
-});

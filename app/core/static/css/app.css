@@ -175,21 +175,6 @@
 
 .main { margin-left: var(--sidebar-w); min-width: 0; }
 
-/* Compact mobile header only — desktop account chrome is in the sidebar. */
-.app-topbar--mobile {
-  display: none;
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  align-items: center;
-  gap: 0.75rem;
-  min-height: 56px;
-  padding: 0 0.85rem;
-  background: var(--white);
-  border-bottom: 1px solid var(--border);
-}
-.app .lx-topbar__menu { color: var(--navy); }
-.topbar-brand-mobile { display: inline-flex; }
 .avatar { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; }
 
 .content {
@@ -297,7 +282,6 @@
 @media (max-width: 960px) {
   .app .lx-sidebar { display: none; }
   .main { margin-left: 0; }
-  .app .app-topbar--mobile { display: flex; }
   .content {
     padding: 1.25rem 1rem calc(2.5rem + var(--lx-bottom-nav-h) + env(safe-area-inset-bottom, 0px));
   }

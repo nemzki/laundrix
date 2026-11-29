@@ -101,8 +101,5 @@ body.app #customerModal .modal-header, body.app #customerModal .modal-body, body
 #customerModal .modal-footer { display:flex; justify-content:flex-end; background:var(--lx-paint-subtle, #f8fafc); gap:8px; }
 #customerModal .btn { min-height:34px; font-size:13px; padding:6px 12px; border-radius:8px; }
 .cm-duplicate { padding:12px; border:1px solid var(--lx-paint-amber-border, #fde68a); background:var(--lx-paint-amber-bg, #fffbeb); color:var(--lx-paint-amber-ink, #92400e); border-radius:8px; font-size:13px; }
-.cm-toast { position:fixed; top:76px; right:20px; z-index:1100; width:360px; max-width:calc(100vw - 32px); padding:14px 36px 14px 14px; background:var(--lx-paint-green-bg, #ecfdf5); border:1px solid var(--lx-paint-green-border, #a7f3d0); border-radius:12px; color:var(--lx-paint-green-ink, #065f46); font-size:13px; pointer-events:none; }
-.cm-toast button { position:absolute; top:6px; right:10px; border:0; background:transparent; color:inherit; font-size:20px; pointer-events:auto; }
-.cm-toast p { margin:5px 0 0; }
 /* RESPONSIVE: Adjust layout on narrower screens */
 @media(max-width:767px) { body.app.customers-page:not(.admin-workspace) .content { padding:20px 16px 32px; } .cm-filters { padding:12px; } .cm-search { width:100%; } .cm-filters .cm-filter { flex:1 1 210px; max-width:100%; } }

@@ -32,6 +32,7 @@
 
 <!-- NAVBAR: Mobile menu opens from the header button --><dialog
   class="offcanvas lx-nav-drawer"
+  {% if is_admin %}data-admin-navigation{% endif %}
   id="appNavDrawer"
   aria-labelledby="appNavDrawerLabel"
 >

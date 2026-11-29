@@ -36,9 +36,5 @@
       </form>
     {% endif %}
 </section>
-<!-- Live region where assistive technology can announce updates. --><div class="order-created-toast" id="order-created-toast" role="status" aria-live="polite" hidden>
- <span aria-hidden="true">{{ icon('check', 18) }}</span><div><strong>Order {{ order.reference }} created</strong><p>Order saved successfully.</p></div>
- <button type="button" aria-label="Dismiss success notification" data-dismiss-created-toast>{{ icon('x', 16) }}</button>
-</div>
 {% endblock %}
 {% block page_scripts %}<script src="{{ url_for('orders.static', filename='js/order_created.js') }}" defer></script>{% endblock %}

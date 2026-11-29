@@ -33,7 +33,23 @@ for (const role of ['admin', 'staff'] as const) for (const width of [320, 768, 1
   await expect(page.locator('.page-actions a')).toHaveCount(1)
   await expect(page.locator('#orders-payment')).toBeEnabled()
   expect(await page.locator('#orders-payment option').evaluateAll(options => options.map(o => (o as HTMLOptionElement).value))).toEqual(['', 'unpaid', 'partial', 'paid'])
-  expect(await page.locator('.mo-tab[data-status]').evaluateAll(links => links.map(l => l.getAttribute('data-status')))).toEqual(statuses)
+  const laundry = page.getByRole('combobox', { name: 'Laundry Status' })
+  await expect(page.locator('.mo-tabs')).toHaveCount(0)
+  expect(await laundry.locator('option').evaluateAll(options => options.map(option => (option as HTMLOptionElement).value))).toEqual(['', ...statuses])
+  const [searchBox, laundryBox, paymentBox] = await Promise.all(
+    ['.mo-search', '#orders-status', '#orders-payment'].map(selector => page.locator(selector).boundingBox())
+  )
+  expect(laundryBox!.height).toBe(paymentBox!.height)
+  if (width < 768) {
+    expect(searchBox!.width).toBe(laundryBox!.width)
+    expect(laundryBox!.width).toBe(paymentBox!.width)
+    expect(searchBox!.y).toBeLessThan(laundryBox!.y)
+    expect(laundryBox!.y).toBeLessThan(paymentBox!.y)
+  } else if (width === 1440) {
+    expect(searchBox!.width).toBeGreaterThan(laundryBox!.width)
+    expect(searchBox!.y).toBeCloseTo(laundryBox!.y, 0)
+    expect(laundryBox!.y).toBeCloseTo(paymentBox!.y, 0)
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   const selected = rows(page).first(), ref = await selected.getAttribute('data-ref')
   const link = selected.locator('[data-order-summary]'), url = await link.getAttribute('href') || ''
@@ -79,10 +95,46 @@ test('initial skeleton, fetch failure and working Retry', async ({ page }) => {
   await page.locator('[data-orders-retry]').click(); await ready(page); await expect(rows(page)).toHaveCount(15)
 })
 
+for (const role of ['admin', 'staff'] as const) test(`${role}: valid order results still load when a cached response has the old filter markup`, async ({ page }) => {
+  await page.setViewportSize({ width: role === 'staff' ? 320 : 1440, height: 900 })
+  await login(page, role)
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  let staleResponses = 0
+  await page.route(/\/orders\/(?:\?.*)?$/, async route => {
+    if (route.request().resourceType() !== 'fetch') return route.continue()
+    const response = await route.fetch()
+    expect(response.status()).toBe(200)
+    const html = await response.text()
+    const stale = html.replace(/<select[^>]*id="orders-status"[^>]*>[\s\S]*?<\/select>/,
+      '<nav class="mo-tabs"><a class="mo-tab" href="/orders/">All</a></nav>')
+    expect(stale).not.toBe(html)
+    staleResponses++
+    await route.fulfill({ response, body: stale })
+  })
+  await page.goto('/orders/')
+  await ready(page)
+  await expect(rows(page)).toHaveCount(15)
+  await expect(page.locator('.mo-tabs')).toHaveCount(0)
+  await page.locator('#orders-status').selectOption('pending_processing')
+  await ready(page)
+  await page.locator('#orders-payment').selectOption('paid')
+  await ready(page)
+  await search(page, 'Customer 01')
+  await expect(rows(page)).toHaveCount(1)
+  await expect(rows(page).first()).toHaveAttribute('data-laundry', 'pending_processing')
+  await expect(rows(page).first()).toHaveAttribute('data-payment', 'paid')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  expect(staleResponses).toBeGreaterThan(1)
+  expect(errors).toEqual([])
+})
+
 test('full-query search, six status filters, real global counts and native server pagination', async ({ page }) => {
   await login(page); await page.goto('/orders/'); await ready(page)
   const first = await rows(page).evaluateAll(items => items.map(row => row.getAttribute('data-ref')))
-  const counts = await page.locator('.mo-tab span').allTextContents()
+  const options = page.locator('#orders-status option')
+  const labels = await options.allTextContents()
+  const counts = labels.map(label => Number(label.match(/\((\d+)\)$/)?.[1]))
   expect(Number(counts[0])).toBe(28)
   expect(counts.slice(1).map(Number).reduce((a,b) => a+b,0)).toBe(28)
   await expect(page.locator('.mo-pagination button').first()).toBeDisabled()
@@ -94,14 +146,14 @@ test('full-query search, six status filters, real global counts and native serve
   await page.locator('.mo-pagination a', { hasText: /^Previous$/ }).click(); await ready(page)
   expect(await rows(page).evaluateAll(items => items.map(row => row.getAttribute('data-ref')))).toEqual(first)
   await search(page, '  customer 00  '); await expect(rows(page)).toHaveCount(1)
-  await expect(page.locator('.mo-tab span')).toHaveText(counts)
+  await expect(options).toHaveText(labels)
   const originalRef = await rows(page).first().getAttribute('data-ref') || ''
   const contact = await rows(page).first().locator('td').nth(2).innerText()
   await search(page, originalRef.toLowerCase()); await expect(rows(page)).toHaveCount(1)
   await search(page, contact); await expect(rows(page)).toHaveCount(1)
   await page.locator('[data-clear-search]').click(); await expect(page).not.toHaveURL(/q=/); await ready(page)
   for (const status of statuses) {
-    await page.locator(`.mo-tab[data-status=${status}]`).click(); await expect(page).toHaveURL(url => url.searchParams.get('status') === status && !url.searchParams.has('page')); await ready(page)
+    await page.locator('#orders-status').selectOption(status); await expect(page).toHaveURL(url => url.searchParams.get('status') === status && !url.searchParams.has('page')); await ready(page)
     const raw = await rows(page).evaluateAll(items => items.map(row => row.getAttribute('data-laundry')))
     expect(raw.length).toBeGreaterThan(0); expect(raw.every(s => s === status)).toBe(true)
   }
@@ -135,7 +187,7 @@ test('payment dropdown combines with all six statuses, search, history and clear
   }
   await payment.selectOption('partial'); await ready(page)
   for (const status of statuses) {
-    await page.locator(`.mo-tab[data-status=${status}]`).click(); await ready(page)
+    await page.locator('#orders-status').selectOption(status); await ready(page)
     await expect(payment).toHaveValue('partial')
     const actual = await rows(page).evaluateAll(items => items.map(row => [row.getAttribute('data-payment'), row.getAttribute('data-laundry')]))
     expect(actual.every(([p,s]) => p === 'partial' && s === status)).toBe(true)
@@ -148,7 +200,9 @@ test('payment dropdown combines with all six statuses, search, history and clear
   await page.locator('.mo-filters [data-clear-filters]').click(); await ready(page)
   await expect(payment).toHaveValue(''); await expect(page).toHaveURL(/\/orders\/$/)
   await page.goBack(); await ready(page); await expect(payment).toHaveValue('partial')
+  await expect(page.locator('#orders-status')).toHaveValue('completed')
   await page.reload(); await ready(page); await expect(payment).toHaveValue('partial')
+  await expect(page.locator('#orders-status')).toHaveValue('completed')
 })
 
 test('summary loading/error/retry prevents stale content and retains physical receipt action', async ({ page }) => {
@@ -171,7 +225,9 @@ test('summary loading/error/retry prevents stale content and retains physical re
   expect(action).toMatch(/\/confirm-received$/)
   const response = page.waitForResponse(r => r.url().endsWith(action) && r.request().method() === 'POST')
   await page.locator('#confirmReceivedForm button[type=submit]').click(); expect((await response).status()).toBe(302)
-  await expect(page.locator('#receipt')).toContainText('Received')
+  await expect(page.locator('.order-detail')).toBeVisible()
+  await expect(page.locator('[data-confirm-received]')).toHaveCount(0)
+  await expect(page.locator('.order-detail__kv dd').nth(2)).not.toHaveText('Awaiting confirmation')
 })
 
 test('fresh summaries and list refetch use actual persisted payments', async ({ page }) => {
@@ -200,6 +256,11 @@ test('native Flask listing/search/navigation remains usable without JavaScript',
     await expect(native.locator('.mo-skeleton')).toBeHidden()
     await native.locator('#orders-search').fill('Customer 00'); await native.locator('.mo-native-search').click()
     await expect(native).toHaveURL(/q=Customer/); await expect(native.locator('.mo-rows tr[data-ref]')).toHaveCount(1)
+    const selectedStatus = await native.locator('.mo-rows tr[data-ref]').getAttribute('data-laundry')
+    await native.getByRole('combobox', { name: 'Laundry Status' }).selectOption(selectedStatus!)
+    await native.locator('.mo-native-search').click()
+    await expect(native).toHaveURL(url => url.searchParams.get('status') === selectedStatus && url.searchParams.get('q') === 'Customer 00')
+    await expect(native.locator('.mo-rows tr[data-ref]')).toHaveCount(1)
     const link = native.locator('[data-order-summary]'), url = await link.getAttribute('href') || ''
     await link.click(); await expect(native).toHaveURL(new RegExp(url + '$'))
   } finally { await context.close() }

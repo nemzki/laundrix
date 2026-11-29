@@ -9,7 +9,7 @@
 {% block page_head %}
 <!-- Page behavior loaded after the HTML or referenced by the markup above. --><script src="{{ url_for('orders.static', filename='js/orders_loading.js') }}"></script>
 <link rel="stylesheet" href="{{ url_for('orders.static', filename='css/orders.css') }}">
-<link rel="stylesheet" href="{{ url_for('orders.static', filename='css/manage_orders.css') }}">
+<link rel="stylesheet" href="{{ url_for('orders.static', filename='css/manage_orders.css', v='status-dropdown') }}">
 {% endblock %}
 {% block page_title %}Manage Orders{% endblock %}
 {% block page_subtitle %}Track every laundry order, check its status, and open order details.{% endblock %}
@@ -18,18 +18,24 @@
 <!-- TABLE: Order filters and server-rendered results --><section class="mo" data-manage-orders data-state="loading" data-index-url="{{ url_for('orders.index') }}" aria-label="Manage orders">
   <div class="card mo-panel">
     <div class="mo-controls">
-      <!-- Related links grouped together so users can find their way around. --><nav class="mo-tabs" aria-label="Laundry status filters">
-        <a class="mo-tab{% if not status %} is-active{% endif %}" href="{{ url_for('orders.index', q=term or none, payment=payment or none) }}"{% if not status %} aria-current="page"{% endif %}>All <span>{{ total_orders }}</span></a>
-        {% for s in statuses.FLOW %}<a class="mo-tab{% if status == s %} is-active{% endif %}" data-status="{{ s }}" href="{{ url_for('orders.index', q=term or none, status=s, payment=payment or none) }}"{% if status == s %} aria-current="page"{% endif %}>{{ s|status_label }} <span>{{ counts[s] }}</span></a>{% endfor %}
-      </nav>
       <!-- Fields and controls submitted together to the form action. --><form class="mo-filters" method="get" action="{{ url_for('orders.index') }}" role="search">
-        <label class="tw:sr-only" for="orders-search">Search reference, customer, or contact</label>
-        <div class="mo-search">{{ icon('search',16) }}<input class="input" id="orders-search" type="search" name="q" value="{{ term }}" placeholder="Search reference, customer, or contact" autocomplete="off"><button type="button" data-clear-search aria-label="Clear Search"{% if not term %} hidden{% endif %}>&times;</button></div>
-        <input type="hidden" name="status" value="{{ status }}">
-        <label class="tw:sr-only" for="orders-payment">Payment status filter</label>
-        <select class="input mo-payment" id="orders-payment" name="payment">
-          {% for value, label in [('', 'All Payments'), ('unpaid', 'Unpaid'), ('partial', 'Partially Paid'), ('paid', 'Paid')] %}<option value="{{ value }}"{% if payment == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
-        </select>
+        <div class="mo-filter-field mo-filter-search">
+          <label for="orders-search">Search Orders</label>
+          <div class="mo-search">{{ icon('search',16) }}<input class="input" id="orders-search" type="search" name="q" value="{{ term }}" placeholder="Search reference, customer, or contact" autocomplete="off"><button type="button" data-clear-search aria-label="Clear Search"{% if not term %} hidden{% endif %}>&times;</button></div>
+        </div>
+        <div class="mo-filter-field">
+          <label for="orders-status">Laundry Status</label>
+          <select class="input mo-status-select" id="orders-status" name="status">
+            <option value=""{% if not status %} selected{% endif %}>All Statuses ({{ total_orders }})</option>
+            {% for s in statuses.FLOW %}<option value="{{ s }}"{% if status == s %} selected{% endif %}>{{ s|status_label }} ({{ counts[s] }})</option>{% endfor %}
+          </select>
+        </div>
+        <div class="mo-filter-field">
+          <label for="orders-payment">Payment Status</label>
+          <select class="input mo-payment" id="orders-payment" name="payment">
+            {% for value, label in [('', 'All Payments'), ('unpaid', 'Unpaid'), ('partial', 'Partially Paid'), ('paid', 'Paid')] %}<option value="{{ value }}"{% if payment == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </div>
         <button class="btn btn-outline mo-native-search" type="submit">Search</button>
         <a class="mo-clear" data-clear-filters href="{{ url_for('orders.index') }}"{% if not has_filters %} hidden{% endif %}>Clear Filters</a>
       </form>
@@ -106,4 +112,4 @@
 </dialog>
 
 {% endblock %}
-{% block page_scripts %}<script src="{{ url_for('orders.static', filename='js/orders_list.js') }}" defer></script>{% endblock %}
+{% block page_scripts %}<script src="{{ url_for('orders.static', filename='js/orders_list.js', v='status-dropdown') }}" defer></script>{% endblock %}

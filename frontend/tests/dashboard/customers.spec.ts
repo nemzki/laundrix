@@ -103,7 +103,7 @@ test('real add/edit persistence, duplicate guard, validation and sheet refresh',
   await expect(page.locator('.cm-profile-contact')).toContainText('09185556666')
   const actual=(await (await page.request.get(saved.url)).json()).customer
   expect(actual.full_name).toBe('Updated Customer QA');expect(actual.contact_number).toBe('09185556666')
-  await expect(page.locator('[data-customer-toast]')).toContainText('Customer updated')
+  await expect(page.locator('[data-toast][data-variant=success]')).toContainText('Customer updated')
   await page.locator('#customerSheet [data-dialog-dismiss]').click();await expect(page.locator('#customerSheet')).toBeHidden()
   await page.locator('[data-add-customer]').click();await page.locator('#customer-name').fill('Explicit Duplicate QA');await page.locator('#customer-mobile').fill('09185556666')
   await page.locator('#customerForm [type=submit]').click();await expect(page.locator('[data-customer-duplicate]')).toBeVisible()

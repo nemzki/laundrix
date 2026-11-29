@@ -3,7 +3,6 @@ from flask import abort, flash, make_response, redirect, render_template, reques
 from flask_login import current_user, login_required
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.audit import queries as audit_queries
 from app.audit import services as audit
 from app.core import bp, profile_avatars
 from app.core.decorators import role_required
@@ -11,27 +10,12 @@ from app.extensions import db, limiter
 from app.models import AccountStatus, Role
 
 
-def _audit_context():
-    """Data for the Audit Logs card. Admins only: for everyone else nothing is queried or rendered."""
-    if current_user.role != Role.ADMIN:
-        return None
-    filters = audit_queries.parse_filters(request.args)
-    pagination = db.paginate(
-        audit_queries.build_query(filters), page=audit_queries.page_number(request.args),
-        per_page=audit_queries.PAGE_SIZE, error_out=False)
-    return {
-        'f': filters, 'pagination': pagination, 'entries': pagination.items,
-        'action_labels': audit.AuditAction.LABELS, 'action_tones': audit.AuditAction.TONES,
-        'module_labels': audit.AuditModule.LABELS, 'diff_rows': audit_queries.diff_rows,
-    }
-
-
 def _settings(status=200, **context):
     """Render the personal settings page (status code and form errors are optional).
 
     The response is marked private/no-store so the browser does not cache account details."""
     response = make_response(render_template(
-        'core/personal_settings.html', account_labels=AccountStatus.LABELS, audit=_audit_context(),
+        'core/personal_settings.html', account_labels=AccountStatus.LABELS,
         profile_errors=context.get('profile_errors', {}),
         profile_name=context.get('profile_name', current_user.full_name or ''),
     ), status)

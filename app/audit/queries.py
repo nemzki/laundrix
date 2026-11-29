@@ -18,7 +18,8 @@ _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 @dataclass
 class AuditFilters:
     """The filters chosen on the audit log page (name, action, module, status and date range)."""
-    q: str = ""            # staff / admin name
+    q: str = ""
+    actor: str = ""
     action: str = ""
     module: str = ""
     status: str = ""       # "success" | "failed" | ""
@@ -32,7 +33,7 @@ class AuditFilters:
     @property
     def params(self) -> dict:
         """The active filters as URL parameters (used by the pagination links)."""
-        pairs = (("q", self.q), ("action", self.action), ("module", self.module),
+        pairs = (("q", self.q), ("actor", self.actor), ("action", self.action), ("module", self.module),
                  ("status", self.status), ("day", self.day), ("start", self.start), ("end", self.end))
         return {key: value for key, value in pairs if value}
 
@@ -65,6 +66,7 @@ def parse_filters(args) -> AuditFilters:
     """Build validated filters from request.args. Bad values are ignored and reported in `notices`."""
     f = AuditFilters()
     f.q = _CONTROL.sub("", (args.get("q") or "")).strip()[:100]
+    f.actor = _CONTROL.sub("", (args.get("actor") or "")).strip()[:100]
 
     action = (args.get("action") or "").strip()
     if action:
@@ -129,7 +131,12 @@ def build_query(f: AuditFilters):
     """Build the database query for audit logs from the chosen filters (newest first)."""
     q = db.select(AuditLog)
     if f.q:
-        q = q.where(AuditLog.actor_name.ilike(f"%{_like_escape(f.q)}%", escape="\\"))
+        pattern = f"%{_like_escape(f.q)}%"
+        q = q.where(db.or_(*(column.ilike(pattern, escape="\\") for column in (
+            AuditLog.actor_name, AuditLog.description, AuditLog.resource_id, AuditLog.resource_label,
+        ))))
+    if f.actor:
+        q = q.where(AuditLog.actor_name.ilike(f"%{_like_escape(f.actor)}%", escape="\\"))
     if f.action:
         q = q.where(AuditLog.action == f.action)
     if f.module:
@@ -141,13 +148,6 @@ def build_query(f: AuditFilters):
     if f.upper is not None:
         q = q.where(AuditLog.created_at < f.upper)
     return q.order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
-
-
-def diff_rows(row):
-    """[(field, before, after)] for the changed values stored on one audit row."""
-    old = row.old_values if isinstance(row.old_values, dict) else {}
-    new = row.new_values if isinstance(row.new_values, dict) else {}
-    return [(key, old.get(key), new.get(key)) for key in dict.fromkeys([*old, *new])]
 
 
 def page_number(args) -> int:

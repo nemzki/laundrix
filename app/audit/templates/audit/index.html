@@ -1,0 +1,130 @@
+{% extends "core/app_shell.html" %}
+{% from "core/_lucide.html" import lucide %}
+{% block title %}Audit Logs | Laundrix{% endblock %}
+{% block page_title %}Audit Logs{% endblock %}
+{% block page_subtitle %}Review recorded system activities and user actions.{% endblock %}
+{% block page_head %}<link rel="stylesheet" href="{{ url_for('audit.static', filename='css/audit.css') }}">{% endblock %}
+{% macro target(row) -%}
+  {%- if row.module == 'orders' and row.resource_id in order_references -%}
+    <a href="{{ url_for('orders.detail', reference=row.resource_id) }}">{{ row.resource_label or row.resource_id }}</a>
+  {%- else -%}{{ row.resource_label or row.resource_id or '—' }}
+  {%- endif -%}
+{%- endmacro %}
+{% macro actor(row) %}{{ row.actor_name or 'Unknown actor' }}{% endmacro %}
+{% macro role(row) %}{{ row.actor_role|capitalize if row.actor_role else 'System' if row.actor_name == 'System' else '—' }}{% endmacro %}
+{% macro role_badge(row) %}<span class="audit-badge audit-badge--{{ 'admin' if row.actor_role == 'admin' else 'info' if row.actor_role == 'staff' else 'neutral' }}">{{ role(row) }}</span>{% endmacro %}
+{% macro result(row) %}<span class="audit-badge audit-badge--{{ 'success' if row.success else 'danger' }}">{{ 'Succeeded' if row.success else 'Failed' }}</span>{% endmacro %}
+{% macro value(v) %}{{ '—' if v is none else 'Yes' if v is sameas true else 'No' if v is sameas false else v }}{% endmacro %}
+{% block content %}
+<section class="card audit-card" id="audit-logs" aria-label="Audit log entries">
+  <div class="audit-filters">
+    <!-- SEARCH: Filter audit logs before loading results --><form method="get" action="{{ url_for('audit.index') }}" aria-label="Filter audit logs">
+      <div class="field"><label for="audit-q">Search logs</label>
+        <input id="audit-q" class="input" type="search" name="q" value="{{ f.q }}" maxlength="100" autocomplete="off" placeholder="Actor, description or target"></div>
+      <details class="audit-dates">
+        <summary><span class="audit-filter-label">Date Range</span><span class="input">{{ lucide('calendar', 14) }}{% if f.start or f.end %}{{ f.start[:10] or 'Any date' }} &ndash; {{ f.end[:10] or 'Any date' }}{% elif f.day %}{{ f.day }}{% else %}Any date{% endif %}</span></summary>
+        <div class="audit-date-fields">
+          {% if f.day %}<div class="field"><label for="audit-day">On this day</label><input id="audit-day" class="input" type="date" name="day" value="{{ f.day }}"></div>{% endif %}
+          <div class="field"><label for="audit-start">From (date &amp; time)</label><input id="audit-start" class="input" type="datetime-local" name="start" value="{{ f.start }}"></div>
+          <div class="field"><label for="audit-end">To (date &amp; time)</label><input id="audit-end" class="input" type="datetime-local" name="end" value="{{ f.end }}"></div>
+          <button class="btn btn-primary btn-sm" type="submit">Apply dates</button>
+        </div>
+      </details>
+      <div class="field"><label for="audit-actor">User / Actor</label><input id="audit-actor" class="input" name="actor" value="{{ f.actor }}" maxlength="100" autocomplete="off"></div>
+      <div class="field"><label for="audit-action">Action</label>
+        <select id="audit-action" class="input" name="action"><option value="">All actions</option>
+          {% for value, label in action_labels.items() %}<option value="{{ value }}" {% if f.action == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="audit-module">Module</label>
+        <select id="audit-module" class="input" name="module"><option value="">All modules</option>
+          {% for value, label in module_labels.items() %}<option value="{{ value }}" {% if f.module == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="audit-status">Result</label>
+        <select id="audit-status" class="input" name="status"><option value="">Succeeded and failed</option>
+          <option value="success" {% if f.status == 'success' %}selected{% endif %}>Succeeded only</option>
+          <option value="failed" {% if f.status == 'failed' %}selected{% endif %}>Failed only</option></select></div>
+      <div class="audit-filters__actions">
+        <button class="btn btn-primary btn-sm" type="submit">Apply</button>
+        <a class="btn btn-outline btn-sm" href="{{ url_for('audit.index') }}" aria-label="Reset Filters">{{ lucide('rotate-ccw', 14) }} Reset</a>
+      </div>
+    </form>
+  </div>
+  {% if f.active %}<p class="audit-count"><span class="audit-badge">Filters applied</span></p>{% endif %}
+
+  {% for notice in f.notices %}<p class="audit-notice" role="status">{{ notice }}</p>{% endfor %}
+
+
+  {% if unavailable %}
+    <div class="empty" role="alert"><strong>Audit logs could not be loaded.</strong><a href="{{ url_for('audit.index', **f.params) }}">Retry</a></div>
+  {% elif pg.items %}
+    <div class="audit-table-wrap" tabindex="0" role="region" aria-label="Audit records table">
+      <table class="table audit-table">
+        <thead><tr><th scope="col">Date &amp; Time</th><th scope="col">User</th><th scope="col">Role</th><th scope="col">Action</th><th scope="col">Module</th><th scope="col">Target</th><th scope="col">Result</th><th scope="col" class="audit-controls">Details</th></tr></thead>
+        <tbody>
+        {% for row in pg.items %}
+          <tr>
+            <td class="audit-when"><time datetime="{{ row.created_at.isoformat() }}Z">{{ row.created_at|localdt('%b %d, %Y') }}<span>{{ row.created_at|localdt('%I:%M:%S %p') }}</span></time></td>
+            <td><span class="audit-actor"><span class="audit-actor-icon">{{ lucide('user', 14) }}</span>{{ actor(row) }}</span></td>
+            <td>{{ role_badge(row) }}</td>
+            <td><span class="audit-badge audit-badge--{{ action_tones.get(row.action, 'neutral') }}">{{ action_labels.get(row.action, row.action) }}</span></td>
+            <td>{{ module_labels.get(row.module, row.module) }}</td>
+            <td>{{ target(row) }}</td>
+            <td>{{ result(row) }}</td>
+            <td class="audit-controls">
+              <button type="button" class="btn btn-outline btn-sm audit-details-button" data-dialog-target="#audit-event-{{ row.id }}" aria-haspopup="dialog" aria-controls="audit-event-{{ row.id }}" aria-label="View details">{{ lucide('eye', 16) }}</button>
+              <span class="audit-details-tooltip" aria-hidden="true">View details</span>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <footer class="audit-footer">
+      <p class="audit-count muted">Showing {{ pg.first }}&ndash;{{ pg.last }} of {{ pg.total }} logs{% if f.active %} (filtered){% endif %}</p>
+      {% if pg.pages > 1 %}
+        <nav class="pagination audit-pagination" aria-label="Pagination">
+          {% if pg.has_prev %}<a class="btn btn-outline btn-sm" href="{{ url_for('audit.index', page=pg.prev_num, **f.params) }}" aria-label="Previous">&lsaquo;</a>{% endif %}
+          {% for number in pg.iter_pages(left_edge=1, right_edge=1, left_current=1, right_current=2) %}
+            {% if number %}
+              <a class="btn btn-{{ 'primary' if number == pg.page else 'outline' }} btn-sm" href="{{ url_for('audit.index', page=number, **f.params) }}" aria-label="Page {{ number }}"{% if number == pg.page %} aria-current="page"{% endif %}>{{ number }}</a>
+            {% else %}<span aria-hidden="true">&hellip;</span>{% endif %}
+          {% endfor %}
+          {% if pg.has_next %}<a class="btn btn-outline btn-sm" href="{{ url_for('audit.index', page=pg.next_num, **f.params) }}" aria-label="Next">&rsaquo;</a>{% endif %}
+        </nav>
+      {% endif %}
+    </footer>
+  {% else %}
+    <div class="empty"><strong>No audit records found</strong>{% if f.active %}Nothing matches these filters. <a href="{{ url_for('audit.index') }}">Reset Filters</a>{% else %}Actions will appear here as staff and admins use Laundrix.{% endif %}</div>
+  {% endif %}
+</section>
+{% if not unavailable %}
+  {% for row in pg.items %}
+    <dialog class="offcanvas audit-sheet" id="audit-event-{{ row.id }}" aria-labelledby="audit-title-{{ row.id }}">
+      <header class="offcanvas-header">
+        <h2 class="offcanvas-title" id="audit-title-{{ row.id }}">Audit Log Details</h2>
+        <button class="btn-close" type="button" data-dialog-dismiss="offcanvas" aria-label="Close audit log details" autofocus></button>
+      </header>
+      <div class="offcanvas-body" tabindex="0" role="region" aria-label="Audit event information">
+        <div class="audit-event-heading">
+          <span class="audit-event-icon audit-badge audit-badge--{{ 'success' if row.success else 'danger' }}">{{ lucide('circle-check' if row.success else 'circle-x', 19) }}</span>
+          <div><strong>{{ action_labels.get(row.action, row.action) }}</strong><p class="muted">{{ row.description }}</p></div>
+        </div>
+        <dl class="audit-facts">
+          <div><dt>Date and time</dt><dd><time datetime="{{ row.created_at.isoformat() }}Z">{{ row.created_at|localdt('%b %d, %Y %I:%M:%S %p') }}</time></dd></div>
+          <div><dt>User / Actor</dt><dd>{{ actor(row) }}</dd></div>
+          <div><dt>Role</dt><dd>{{ role_badge(row) }}</dd></div>
+          <div><dt>Module</dt><dd>{{ module_labels.get(row.module, row.module) }}</dd></div>
+          {% if row.resource_label or row.resource_id %}<div><dt>Target</dt><dd>{{ target(row) }}</dd></div>{% endif %}
+          <div><dt>Result</dt><dd>{{ result(row) }}</dd></div>
+        </dl>
+        {% if changes[row.id] %}
+          <details class="audit-changes" open>
+            <summary>Recorded changes</summary>
+            <table class="table"><thead><tr><th scope="col">Field</th><th scope="col">Before</th><th scope="col">After</th></tr></thead><tbody>
+              {% for field, before, after in changes[row.id] %}<tr><th scope="row">{{ field|replace('_', ' ')|capitalize }}</th><td>{{ value(before) }}</td><td>{{ value(after) }}</td></tr>{% endfor %}
+            </tbody></table>
+          </details>
+        {% endif %}
+      </div>
+    </dialog>
+  {% endfor %}
+{% endif %}
+{% endblock %}

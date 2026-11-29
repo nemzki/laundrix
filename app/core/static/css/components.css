@@ -315,34 +315,6 @@ dialog.offcanvas[open] { display: flex; flex-direction: column; }
 .offcanvas-title { margin: 0; line-height: 1.5; }
 .offcanvas-body { padding: 1rem; }
 
-/* ---------- Toasts / flashes ---------- */
-.flash-stack,
-.toast-container.lx-toasts {
-  position: fixed;
-  top: 1rem;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(92vw, 460px);
-  z-index: 1080;
-  display: grid;
-  gap: 0.5rem;
-}
-.flash,
-.toast.lx-toast {
-  padding: 0.85rem 1rem;
-  border-radius: var(--lx-radius-sm);
-  background: var(--lx-surface);
-  border: 1px solid var(--lx-border);
-  border-left: 4px solid var(--lx-primary);
-  box-shadow: var(--lx-shadow);
-  font-size: 0.95rem;
-  color: var(--lx-text);
-}
-.flash-error, .flash-danger, .toast.lx-toast-error { border-left-color: var(--lx-danger); }
-.flash-success, .toast.lx-toast-success { border-left-color: var(--lx-success); }
-.flash-info, .toast.lx-toast-info { border-left-color: var(--lx-info); }
-.flash-warning, .toast.lx-toast-warning { border-left-color: var(--lx-warn); }
-
 /* ---------- Tabs + segmented controls ---------- */
 .tabs {
   display: flex; gap: 0.25rem; border-bottom: 1px solid var(--lx-border);

@@ -126,6 +126,7 @@ test('original lifecycle action, required reason, saved history and failure feed
  await login(page);await page.goto('/admin/staff/?q=staff@example.test');await ready(page);await viewFirst(page)
  await page.locator('.staff-sheet').getByRole('button',{name:'Suspend Account',exact:true}).click();await expect(dialog(page)).toBeVisible();await dialog(page).getByLabel('Reason (Required)').fill('QA temporary suspension')
  await dialog(page).getByRole('button',{name:'Confirm',exact:true}).click();await expect(page.locator('.staff-dialog')).toHaveCount(0);await expect(page.locator('.staff-sheet .staff-status')).toHaveText('Suspended');await expect(page.locator('.staff-timeline')).toContainText('Staff suspended')
+ await expect(page.locator('#laundrix-toasts [data-variant=success]')).toContainText('Account updated.')
  await page.locator('.staff-sheet').getByRole('button',{name:'Reactivate Account',exact:true}).click();await dialog(page).getByRole('button',{name:'Confirm',exact:true}).click();await expect(page.locator('.staff-dialog')).toHaveCount(0);await expect(page.locator('.staff-sheet .staff-status')).toHaveText('Active');expect((await list(page,'?q=staff@example.test')).rows[0].status).toBe('active')
  await page.keyboard.press('Escape');await expect(page.locator('.staff-sheet')).toHaveCount(0)
  await page.locator('[data-staff-row]').first().getByRole('button',{name:/Actions for/}).click();await page.getByRole('menuitem',{name:'Suspend Account',exact:true}).click();await dialog(page).getByLabel('Reason (Required)').fill('Failure test')

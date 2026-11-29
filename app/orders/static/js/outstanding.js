@@ -9,13 +9,9 @@
   var dialog = window.laundrixDialog(modal);
   var controller, modalController, trigger, selectedURL, selectedRef, lastURL = new URL(location.href);
   var initialContent = modal.querySelector(".modal-content").cloneNode(true);
-  var toast = document.querySelector("[data-ob-toast]");
-  function notify(title, message, success) {
-    toast.querySelector("[data-toast-title]").textContent = title;
-    toast.querySelector("[data-toast-message]").textContent = message;
-    toast.classList.toggle("is-success", Boolean(success)); toast.hidden = false;
+  function notify(title, message, success, key) {
+    window.laundrixToast?.(success ? "success" : "error", title, message, key);
   }
-  toast.querySelector("[data-toast-close]").addEventListener("click", function () { toast.hidden = true; });
   /* Fetch the rendered results and parse them into a document the page can read. */
   async function documentAt(url, signal) {
     var response = await fetch(url, { credentials:"same-origin", cache:"no-store", signal:signal });
@@ -275,9 +271,10 @@
       modal.querySelector(".modal-content").replaceWith(content);
       window.LaundrixPayments.mount(modal, { balance:order.dataset.balance, reference:selectedRef, notify:notify,
         onSuccess:async function (saved, message) {
-          dialog.hide(); notify("Payment recorded",message,true);
+          var key = "recorded-payment:" + order.dataset.ref;
+          dialog.hide(); notify("Payment recorded",message,true,key);
           await load(new URL(location.href),false); await counts();
-          if (root.dataset.state === "error") notify("Payment recorded",message + " Refresh the list to see the updated balances.",true);
+          if (root.dataset.state === "error") notify("Payment recorded",message + " Refresh the list to see the updated balances.",true,key);
         }
       });
       modal.focus({preventScroll:true});

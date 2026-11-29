@@ -21,16 +21,9 @@
 .order-created-page .order-receive-panel p { margin: 0 0 12px; font-size: 13px; line-height: 20px; }
 .order-created-page .order-receive-panel form, .order-created-page .order-receive-panel .alert { margin: 0; }
 .order-created-page .order-receive-panel .btn { min-height: 40px; font-size: 13px; padding: 8px 12px; border-radius: 8px; }
-.order-created-page .order-created-toast { position: fixed; z-index: 1040; top: 72px; right: 24px; display: flex; align-items: start; gap: 10px; max-width: min(380px,calc(100vw - 32px)); padding: 14px; background: var(--lx-paint-green-bg, #effbf3); color: var(--lx-paint-green-ink, #176b39); border: 1px solid var(--lx-paint-green-border, #b9e4c8); border-radius: 10px; box-shadow: 0 4px 14px #16332414; font-size: 13px; }
-.order-created-page .order-created-toast[hidden] { display: none; }
-.order-created-page .order-created-toast > div { min-width: 0; overflow-wrap: anywhere; }
-.order-created-page .order-created-toast strong { font-weight: 600; }
-.order-created-page .order-created-toast p { margin: 3px 0 0; font-size: 12px; }
-.order-created-page .order-created-toast button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; flex-shrink: 0; border: 0; background: transparent; color: inherit; border-radius: 6px; }
 /* RESPONSIVE: Adjust layout on narrower screens */
 @media (max-width: 767px) {
  .order-created-page .order-created-body { padding: 20px 16px; }
  .order-created-page .order-created-metrics { gap: 8px; }
  .order-created-page .order-created-actions .btn { flex: 1 1 100%; min-height: 40px; }
- .order-created-page .order-created-toast { right: 16px; }
 }

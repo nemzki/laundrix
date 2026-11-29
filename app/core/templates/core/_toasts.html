@@ -1,0 +1,29 @@
+{% from 'core/_lucide.html' import lucide %}
+
+{% set titles = {'success': 'Success', 'error': 'Something went wrong', 'warning': 'Action requires attention', 'info': 'Information'} %}
+{% set icons = {'success': 'circle-check', 'error': 'circle-x', 'warning': 'triangle-alert', 'info': 'info'} %}
+
+{% macro toast(variant, title='', description='') %}
+  <div class="lx-toast" data-toast data-variant="{{ variant }}">
+    <span class="lx-toast__icon">{{ lucide(icons[variant], 16) }}</span>
+    <div class="lx-toast__copy"{% if title %} role="{{ 'alert' if variant == 'error' else 'status' }}"{% endif %}>
+      <strong data-toast-title>{{ title }}</strong>
+      <p data-toast-message>{{ description }}</p>
+    </div>
+    <button class="lx-toast__close" type="button" data-toast-close aria-label="Dismiss notification" hidden>{{ lucide('x', 16) }}</button>
+  </div>
+{% endmacro %}
+
+<div class="lx-toast-viewport" id="laundrix-toasts" aria-label="Notifications">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+      {% set variant = {'danger': 'error', 'warn': 'warning'}.get(category, category if category in titles else 'info') %}
+      {{ toast(variant, titles[variant], message) }}
+    {% endfor %}
+  {% endwith %}
+</div>
+<div class="lx-toast-announcer" data-toast-live="polite" aria-live="polite" aria-relevant="additions"></div>
+<div class="lx-toast-announcer" data-toast-live="assertive" aria-live="assertive" aria-relevant="additions"></div>
+{% for variant in titles %}
+  <template data-toast-template="{{ variant }}">{{ toast(variant) }}</template>
+{% endfor %}

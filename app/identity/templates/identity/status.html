@@ -8,20 +8,6 @@
   <link rel="stylesheet" href="{{ url_for('identity.static', filename='css/status.css') }}">
 {% endblock %}
 
-{% block flashes %}
-  {% with messages = get_flashed_messages(with_categories=true) %}
-    {% if messages %}
-      <div class="idv-toasts tw:grid tw:gap-2" role="status" aria-live="polite" aria-atomic="false">
-        {% for category, message in messages %}
-          <div class="idv-toast tw:flex tw:items-start tw:gap-3" data-idv-toast>
-            {{ lucide('info', 17) }}<span>{{ message }}</span>
-          </div>
-        {% endfor %}
-      </div>
-    {% endif %}
-  {% endwith %}
-{% endblock %}
-
 {% block verification_content %}
   {% set label = ui.label[:1]|upper ~ ui.label[1:] %}
   <section class="idv-status-panel tw:grid tw:gap-6" aria-labelledby="verification-title" data-idv-status="{{ status }}">

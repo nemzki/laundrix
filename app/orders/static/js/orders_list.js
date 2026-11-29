@@ -8,6 +8,11 @@
   var search = form.querySelector("[name=q]");
   var statusInput = form.querySelector("[name=status]");
   var paymentInput = form.querySelector("[name=payment]");
+  // A cached page with the legacy hidden status input can still use its native controls.
+  if (!statusInput || statusInput.tagName !== "SELECT") {
+    document.documentElement.classList.remove("orders-enhanced");
+    return;
+  }
   var controller, debounce, lastURL = new URL(location.href);
   var index = new URL(root.dataset.indexUrl, location.origin);
   /* Build the address used to request the filtered orders list. */
@@ -40,8 +45,8 @@
       if (!response.ok || response.redirected) throw new Error("Orders unavailable");
       var doc = new DOMParser().parseFromString(await response.text(), "text/html");
       if (controller !== current) return;
-      var results = doc.querySelector("[data-orders-results]"), tabs = doc.querySelector(".mo-tabs");
-      if (!results || !tabs) throw new Error("Orders unavailable");
+      var results = doc.querySelector("[data-orders-results]"), statusOptions = doc.querySelector("#orders-status");
+      if (!results) throw new Error("Orders unavailable");
       var pages = Number(results.dataset.pages), page = Number(results.dataset.page);
       if (!clamp && page > Math.max(1, pages)) {
         if (pages > 1) url.searchParams.set("page", pages);
@@ -49,7 +54,7 @@
         return load(url, push, true);
       }
       root.querySelector("[data-orders-results]").replaceWith(results);
-      root.querySelector(".mo-tabs").replaceWith(tabs);
+      if (statusOptions) statusInput.replaceChildren(...statusOptions.options);
       syncControls(url);
       root.dataset.state = "ready";
       root.querySelector("[data-orders-announcement]").textContent = results.dataset.total + " matching orders loaded.";
@@ -64,6 +69,7 @@
   }
   /* Run this handler when the form is submitted. */
   form.addEventListener("submit", function (event) { event.preventDefault(); load(requestURL(1), true); });
+  statusInput.addEventListener("change", function () { load(requestURL(1), true); });
   paymentInput.addEventListener("change", function () { load(requestURL(1), true); });
   search.addEventListener("input", function () {
     root.querySelector("[data-clear-search]").hidden = !search.value;
@@ -73,7 +79,7 @@
     var clearSearch = event.target.closest("[data-clear-search]");
     if (clearSearch) { search.value = ""; search.focus(); load(requestURL(1), true); return; }
     if (event.target.closest("[data-orders-retry]")) { load(new URL(lastURL), lastURL.href !== location.href); return; }
-    var link = event.target.closest(".mo-tab, .mo-pagination a, [data-clear-filters]");
+    var link = event.target.closest(".mo-pagination a, [data-clear-filters]");
     if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.button === 0) {
       event.preventDefault(); var url = new URL(link.href); syncControls(url); load(url, true);
     }

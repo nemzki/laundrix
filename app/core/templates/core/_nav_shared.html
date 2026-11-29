@@ -49,5 +49,8 @@
 
     {% if show_groups %}<p class="lx-nav__group-label">Insights</p>{% endif %}
     {{ nav_link(url_for('analytics.index'), 'Analytics & Reports', 'chart', ep == 'analytics.index', link_class) }}
+
+    {% if show_groups %}<p class="lx-nav__group-label">System</p>{% endif %}
+    {{ nav_link(url_for('audit.index'), 'Audit Logs', 'audit', ep == 'audit.index', link_class) }}
 {% endif %}
 {%- endmacro %}
