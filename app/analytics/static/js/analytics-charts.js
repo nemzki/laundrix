@@ -4,14 +4,21 @@
 (function () {
   "use strict";
   var dataEl = document.getElementById("analytics-chart-data");
-  if (!dataEl || typeof Chart === "undefined") { return; }
+  if (!dataEl) { return; }
 
   var data;
   try { data = JSON.parse(dataEl.textContent); } catch (e) { return; }
 
-  var root = document.getElementById("laundrix-analytics") || document.documentElement;
+  var root = document.getElementById("dashboard-charts-slot");
+  if (!root) { return; }
+  // Remove the retired KPI row if a browser restores markup cached from an earlier page load.
+  root.querySelectorAll(".analytics-kpis").forEach(function (row) { row.remove(); });
+  var period = JSON.parse(root.dataset.period);
+  var chartSnapshot = JSON.stringify(data);
+  var periodSnapshot = JSON.stringify(period);
   var charts = [];
-  Chart.defaults.font.family = getComputedStyle(root).fontFamily;
+  var narrow = window.matchMedia("(max-width: 600px)");
+  if (typeof Chart !== "undefined") { Chart.defaults.font.family = getComputedStyle(root).fontFamily; }
 
   /* Look up a CSS value so chart colors can match the page theme. */
   function css(name, fallback) {
@@ -46,24 +53,68 @@
 
   function make(id, config) {
     var canvas = document.getElementById(id);
-    if (!canvas) { return; }
+    if (!canvas || canvas.hidden) { return; }
     charts.push(new Chart(canvas, config));
+  }
+
+  function recordUrl(metric, filters) {
+    var params = new URLSearchParams(filters);
+    Object.entries(period).forEach(function (entry) { params.set("dashboard_" + entry[0], entry[1]); });
+    return root.dataset.recordsUrl + "/" + metric + "?" + params.toString();
+  }
+
+  function enableDrilldown(options, destination) {
+    options.onClick = function (_event, active) {
+      if (!active.length) { return; }
+      var href = destination(active[0].index);
+      if (href) { location.assign(href); }
+    };
+    options.onHover = function (_event, active, chart) {
+      chart.canvas.style.cursor = active.length && destination(active[0].index) ? "pointer" : "default";
+    };
+    return options;
+  }
+
+  function forDay(metric, day) {
+    return recordUrl(metric, { days: "custom", start: day, end: day });
   }
 
   // API: Draw reports using server data
   function build() {
+    if (typeof Chart === "undefined") { return; }
     var p = palette();
     charts.forEach(function (c) { c.destroy(); });
     charts = [];
 
-    var ordersOpts = baseOptions(p);
+    var hasData = {
+      orders: data.orders.values.some(Boolean), revenue: data.revenue.entries > 0,
+      status: data.status.values.some(Boolean), services: data.services.labels.length > 0
+    };
+    Object.keys(hasData).forEach(function (kind) {
+      var container = root.querySelector('[data-chart="' + kind + '"]');
+      container.querySelector("canvas").hidden = !hasData[kind];
+      container.querySelector(".analytics-empty").hidden = hasData[kind];
+    });
+    root.querySelectorAll("[data-chart-period-link]").forEach(function (link) {
+      link.href = recordUrl(link.dataset.chartPeriodLink, period);
+    });
+    root.querySelectorAll("[data-chart-status-link]").forEach(function (link, index) {
+      link.href = recordUrl("status", Object.assign({}, period, { status: link.dataset.chartStatusLink }));
+      link.textContent = data.status.labels[index] + " (" + data.status.values[index] + ")";
+    });
+
+    var ordersOpts = enableDrilldown(baseOptions(p), function (index) {
+      return forDay("orders", data.orders.keys[index]);
+    });
     make("chart-orders", {
       type: "bar",
       data: { labels: data.orders.labels, datasets: [{ label: "Orders", data: data.orders.values, backgroundColor: p.primary, borderRadius: 4 }] },
       options: ordersOpts
     });
 
-    var revOpts = baseOptions(p);
+    var revOpts = enableDrilldown(baseOptions(p), function (index) {
+      return forDay("revenue", data.revenue.keys[index]);
+    });
     revOpts.scales.y.ticks.precision = undefined;
     revOpts.scales.y.ticks.callback = function (v) { return peso(v).replace(".00", ""); };
     revOpts.plugins.tooltip = { callbacks: { label: function (c) { return " " + peso(c.parsed.y); } } };
@@ -76,13 +127,17 @@
     make("chart-status", {
       type: "doughnut",
       data: { labels: data.status.labels, datasets: [{ data: data.status.values, backgroundColor: ["#94a3b8", "#d97706", "#7c3aed", "#0891b2", "#2563eb", "#059669"], borderWidth: 0 }] },
-      options: {
+      options: enableDrilldown({
         responsive: true, maintainAspectRatio: false, animation: false, cutout: "62%",
-        plugins: { legend: { position: "right", labels: { color: p.text, boxWidth: 10, boxHeight: 10, usePointStyle: true } } }
-      }
+        plugins: { legend: { position: narrow.matches ? "bottom" : "right", labels: { color: p.text, boxWidth: 10, boxHeight: 10, usePointStyle: true } } }
+      }, function (index) {
+        return recordUrl("status", Object.assign({}, period, { status: data.status.keys[index] }));
+      })
     });
 
-    var svcOpts = baseOptions(p);
+    var svcOpts = enableDrilldown(baseOptions(p), function (index) {
+      return recordUrl("service", Object.assign({}, period, { service: data.services.labels[index] }));
+    });
     svcOpts.indexAxis = "y";
     svcOpts.scales.x = { beginAtZero: true, grid: { color: p.grid }, ticks: { color: p.text, precision: 0 } };
     svcOpts.scales.y = { grid: { display: false }, ticks: { color: p.text } };
@@ -94,6 +149,53 @@
   }
 
   document.fonts.ready.then(build);
+
+  function refreshTable(id, html) {
+    var section = document.getElementById(id);
+    if (!section || typeof html !== "string" || section.contains(document.activeElement) ||
+        section.querySelector(".analytics-action[open]")) { return; }
+    var fragment = document.createElement("template");
+    fragment.innerHTML = html;
+    // The signed form token may change between requests even when the records stay the same.
+    var withoutTokens = function (markup) { return markup.replace(/name="csrf_token" value="[^"]*"/g, 'name="csrf_token"'); };
+    if (withoutTokens(section.innerHTML) === withoutTokens(fragment.innerHTML)) { return; }
+    var before = section.querySelector(".analytics-scroll");
+    var scrollTop = before ? before.scrollTop : 0;
+    var scrollLeft = before ? before.scrollLeft : 0;
+    section.replaceChildren(fragment.content);
+    var after = section.querySelector(".analytics-scroll");
+    if (after) { after.scrollTop = scrollTop; after.scrollLeft = scrollLeft; }
+  }
+
+  document.addEventListener("dashboard:period", function (event) {
+    var next = event.detail;
+    root.querySelectorAll("[data-dashboard-preset]").forEach(function (link) {
+      if (link.dataset.dashboardPreset === next.filter.params.days) { link.setAttribute("aria-current", "page"); }
+      else { link.removeAttribute("aria-current"); }
+    });
+    refreshTable("dashboard-waiting", event.detail.waiting);
+    refreshTable("dashboard-disposals", event.detail.disposals);
+    var nextCharts = JSON.stringify(event.detail.charts);
+    var nextPeriod = JSON.stringify(event.detail.filter.params);
+    if (chartSnapshot === nextCharts && periodSnapshot === nextPeriod) { return; }
+    chartSnapshot = nextCharts;
+    periodSnapshot = nextPeriod;
+    data = event.detail.charts;
+    period = event.detail.filter.params;
+    document.querySelectorAll("#laundrix-analytics form:has([data-dashboard-period])").forEach(function (form) {
+      form.querySelectorAll("[data-dashboard-period]").forEach(function (input) { input.remove(); });
+      Object.entries(period).forEach(function (entry) {
+        var input = document.createElement("input");
+        input.type = "hidden";
+        input.name = (form.id === "export-form" ? "dashboard_" : "") + entry[0];
+        input.value = entry[1];
+        input.dataset.dashboardPeriod = "";
+        form.append(input);
+      });
+    });
+    build();
+  });
+  narrow.addEventListener("change", build);
   // Redraw with the right colours when the light/dark theme is switched.
   new MutationObserver(build).observe(document.documentElement, { attributes: true, attributeFilter: ["data-lx-theme"] });
 })();

@@ -1,6 +1,6 @@
 """Numbers for the Analytics charts. Read-only, built from real orders and payments."""
 from collections import Counter, OrderedDict
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 from app.analytics.ml.system_data import shop_today
@@ -9,18 +9,57 @@ from app.extensions import db
 from app.models import Order, OrderItem, OrderStatus, Payment, PaymentKind
 from app.orders.services import status_counts
 
-PERIODS = (7, 30, 90)
-DEFAULT_PERIOD = 30
+PERIODS = (1, 7, 30, 90)
+DEFAULT_PERIOD = 1
 TOP_SERVICES = 6
 
 
 def parse_period(raw):
-    """Only the offered periods are accepted; anything else falls back to the default."""
+    """Only offered periods are accepted; missing or invalid values default to Today."""
     try:
         value = int(raw)
     except (TypeError, ValueError):
         return DEFAULT_PERIOD
     return value if value in PERIODS else DEFAULT_PERIOD
+
+
+def reporting_period(args):
+    """Return canonical inclusive shop-local dates and URL parameters.
+
+    Preset-only URLs remain rolling ranges. When concrete dates are present, preserve those
+    exact boundaries while retaining the selected preset label across drill-down navigation.
+    """
+    today = shop_today()
+    raw_days = args.get("days")
+    raw_start, raw_end = args.get("start"), args.get("end")
+    if raw_days == "custom" or raw_start or raw_end:
+        try:
+            if not raw_start or not raw_end:
+                raise ValueError
+            start = date.fromisoformat(raw_start)
+            end = date.fromisoformat(raw_end)
+            if end > today or not 0 <= (end - start).days <= 365:
+                raise ValueError
+            selected_days = (end - start).days + 1
+            if raw_days != "custom":
+                try:
+                    preset = int(raw_days)
+                except (TypeError, ValueError):
+                    raise ValueError from None
+                if preset not in PERIODS or selected_days != preset:
+                    raise ValueError
+            period_bounds(start, end)
+        except (ValueError, OverflowError):
+            raise ValueError("Choose an ordered date range of up to 366 days ending today or earlier.") from None
+        days = "custom" if raw_days == "custom" else str(preset)
+        return start, end, {"days": days, "start": start.isoformat(), "end": end.isoformat()}
+    days = parse_period(raw_days)
+    start = today - timedelta(days=days - 1)
+    return start, today, {"days": str(days), "start": start.isoformat(), "end": today.isoformat()}
+
+
+def period_bounds(start, end):
+    return local_day_bounds_utc(start)[0], local_day_bounds_utc(end)[1]
 
 
 def daily_buckets(days, today):
@@ -48,14 +87,13 @@ def bucket_revenue(payment_rows, days, today):
     return buckets
 
 
-def get_chart_data(days):
+def get_chart_data(days, end=None, counts=None):
     """Collect the data for the Analytics page charts over the last `days` days.
 
     Counts orders per day, revenue per day (payments minus reversals), the most-used services and
     the current number of orders per status."""
-    today = shop_today()
-    start_utc = local_day_bounds_utc(today - timedelta(days=days - 1))[0]
-    end_utc = local_day_bounds_utc(today)[1]
+    today = end or shop_today()
+    start_utc, end_utc = period_bounds(today - timedelta(days=days - 1), today)
 
     created = db.session.scalars(
         db.select(Order.created_at).where(Order.created_at >= start_utc, Order.created_at < end_utc)
@@ -74,7 +112,7 @@ def get_chart_data(days):
 
     orders = bucket_orders(created, days, today)
     revenue = bucket_revenue(payments, days, today)
-    counts = status_counts()
+    counts = status_counts() if counts is None else counts
     label = lambda d: f"{d:%b} {d.day}"  # noqa: E731  (e.g. "Nov 5")
 
     order_total = sum(orders.values())
@@ -86,11 +124,14 @@ def get_chart_data(days):
             "revenue": revenue_total.quantize(Decimal("0.01")),
             "avg_order": (revenue_total / order_total).quantize(Decimal("0.01")) if order_total else None,
         },
-        "orders": {"labels": [label(d) for d in orders], "values": list(orders.values())},
-        "revenue": {"labels": [label(d) for d in revenue], "values": [float(v) for v in revenue.values()]},
+        "orders": {"labels": [label(d) for d in orders], "values": list(orders.values()),
+                   "keys": [d.isoformat() for d in orders]},
+        "revenue": {"labels": [label(d) for d in revenue], "values": [float(v) for v in revenue.values()],
+                    "keys": [d.isoformat() for d in revenue], "entries": len(payments)},
         "status": {
             "labels": [OrderStatus.LABELS[s] for s in OrderStatus.FLOW],
             "values": [counts.get(s, 0) for s in OrderStatus.FLOW],
+            "keys": list(OrderStatus.FLOW),
         },
         "services": {"labels": [r.name for r in services], "values": [int(r.n) for r in services]},
     }

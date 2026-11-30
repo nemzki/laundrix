@@ -1,0 +1,6 @@
+{% from 'dashboard/_data.html' import dashboard_data with context %}
+{% if report %}
+  {% set waiting %}{% include 'analytics/_waiting.html' %}{% endset %}
+  {% set disposals %}{% include 'analytics/_disposals.html' %}{% endset %}
+{% endif %}
+{{ dict(dashboard=dashboard_data, charts=charts|default(none), waiting=waiting|default(none), disposals=disposals|default(none))|tojson }}

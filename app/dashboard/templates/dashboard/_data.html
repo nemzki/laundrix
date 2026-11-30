@@ -4,17 +4,26 @@
 {% set role = 'admin' if admin_area else 'staff' %}
 {% set view = namespace(metrics=[], recent=[], popular=[], groups=[]) %}
 {% if admin_area %}
+  {% set s = charts.summary %}
+  {% set origin = dict(dashboard_days=period.days, dashboard_start=period.get('start'), dashboard_end=period.get('end')) %}
+  {% set route_period = dict(origin, days=period.days, start=period.get('start'), end=period.get('end')) %}
   {% set view.metrics = [
-    dict(key='total_orders', label='Total Orders', value=stats.total_orders|string, group='Order Overview', icon='orders'),
-    dict(key='today', label="Today's Orders", value=stats.today|string, group='Order Overview', icon='plus'),
-    dict(key='processing', label='Processing', value=stats.processing|string, group='Operational Status', icon='processing'),
-    dict(key='ready', label='Ready for Pickup', value=stats.ready|string, group='Operational Status', icon='ready'),
-    dict(key='awaiting_receipt', label='Awaiting Receipt Confirmation', value=stats.awaiting_receipt|string, group='Operational Status', icon='alert'),
-    dict(key='owing_count', label='Orders with a Balance', value=stats.owing_count|string, group='Financial Overview', icon='receipt'),
-    dict(key='owing_total', label='Outstanding Balance', value=stats.owing_total|peso, group='Financial Overview', icon='wallet'),
-    dict(key='collected_today', label='Collected Today', value=stats.collected_today|peso, group='Financial Overview', icon='chart')
+    dict(key='total_orders', label='Total Orders', value=stats.total_orders|string, group='Order Overview', icon='orders', scope='All time', href=url_for('dashboard.records', metric='all-orders', **route_period)),
+    dict(key='period_orders', label=("Today's Orders" if period.days == '1' else 'Orders During Period'), value=s.orders|string, group='Order Overview', icon='orders', scope='Created during period', href=url_for('dashboard.records', metric='orders', **route_period)),
+    dict(key='today', label="Today's Orders", value=stats.today|string, group='Order Overview', icon='plus', scope='Today', href=url_for('dashboard.records', metric='orders', days=1, start=today, end=today, **origin)),
+    dict(key='customers', label='Total Customers', value=customer_count|string, group='Order Overview', icon='users', scope='All time', href=url_for('orders.customers', **origin)),
+    dict(key='avg_order', label='Avg. Revenue per Order', value=(s.avg_order|peso if s.avg_order is not none else '—'), group='Order Overview', icon='chart', scope='Net collections ÷ orders created in period'),
+    dict(key='processing', label='Processing', value=stats.processing|string, group='Operational Status', icon='processing', scope='Current status', href=url_for('dashboard.records', metric='status', status=order_status.PROCESSING, **route_period)),
+    dict(key='ready', label='Ready for Pickup', value=stats.ready|string, group='Operational Status', icon='ready', scope='Current status', href=url_for('dashboard.records', metric='status', status=order_status.READY, **route_period)),
+    dict(key='awaiting_receipt', label='Awaiting Receipt Confirmation', value=stats.awaiting_receipt|string, group='Operational Status', icon='alert', scope='Current orders', href=url_for('dashboard.records', metric='awaiting', **route_period)),
+    dict(key='waiting', label='Waiting for Pickup', value=report.waiting_summary.count|string, group='Operational Status', icon='ready', scope='Current pickup queue', href=url_for('dashboard.records', metric='waiting', **route_period)),
+    dict(key='owing_count', label='Orders with a Balance', value=stats.owing_count|string, group='Financial Overview', icon='receipt', scope='Current balances', href=url_for('dashboard.records', metric='balance', **route_period)),
+    dict(key='owing_total', label='Outstanding Balance', value=stats.owing_total|peso, group='Financial Overview', icon='wallet', scope='Current balances', href=url_for('payments.outstanding')),
+    dict(key='collected_today', label='Collected Today', value=collected_today|peso, group='Financial Overview', icon='wallet', scope='Payments minus reversals today', href=url_for('dashboard.records', metric='revenue', days=1, start=today, end=today, **origin)),
+    dict(key='revenue', label='Revenue Collected', value=s.revenue|peso, group='Financial Overview', icon='wallet', scope='Payments minus reversals in period', href=url_for('dashboard.records', metric='revenue', **route_period))
   ] %}
-  {% for name, n in stats.popular %}{% set view.popular = view.popular + [dict(name=name, count=n)] %}{% endfor %}
+  {% if period.days == '1' %}{% set view.metrics = view.metrics|rejectattr('key', 'equalto', 'today')|list %}{% endif %}
+  {% for name in charts.services.labels %}{% set view.popular = view.popular + [dict(name=name, count=charts.services['values'][loop.index0], href=url_for('dashboard.records', metric='service', service=name, **route_period))] %}{% endfor %}
 {% else %}
   {% set view.metrics = [
     dict(key='today', label="Today's Orders", value=stats.today|string, group='Daily Operations', icon='plus'),
@@ -44,14 +53,27 @@
     dict(label='Finance', items=[dict(label='Payment Records', url=url_for('payments.records'), icon='receipt', active=false),
       dict(label='Payment Summary', url=url_for('payments.summary'), icon='chart', active=false),
       dict(label='Payment Settings', url=url_for('payments.settings'), icon='settings', active=false)]),
-    dict(label='Insights', items=[dict(label='Analytics & Reports', url=url_for('analytics.index'), icon='chart', active=request.endpoint == 'analytics.index')])
+    dict(label='System', items=[dict(label='Audit Logs', url=url_for('audit.index'), icon='audit', active=false)])
   ] %}
 {% endif %}
 {% set dashboard_data = dict(role=role, title=dashboard_title, description=dashboard_description,
   user=dict(name=current_user.full_name or current_user.email, picture=current_user.picture_url or '',
     initials=user_initials(current_user)|trim, label='Admin' if admin_area else 'Staff'),
   metrics=view.metrics, recent=view.recent, popular=view.popular, navigation=view.groups,
+  refresh_url=url_for('dashboard.admin_data' if admin_area else 'dashboard.staff_data'),
   urls=dict(home=url_for('dashboard.index'), newOrder=url_for('orders.new_order'), orders=url_for('orders.index'),
     customers=url_for('orders.customers') if admin_area else url_for('payments.outstanding'),
     settings=url_for('core.personal_settings'), logout=url_for('auth.logout'), fallback=url_for(request.endpoint, ui='jinja'),
     brand=url_for('core.static', filename='images/mascot-original.svg')), csrf=csrf_token()) %}
+{% if admin_area %}
+  {% set dashboard_data = dict(dashboard_data, group_details={
+    'Order Overview': dict(icon='orders', description='Order and customer activity.'),
+    'Operational Status': dict(icon='ready', description='Current laundry status and pickup queue.'),
+    'Financial Overview': dict(icon='wallet', description='Payments, balances, and revenue.')
+  }) %}
+  {% set dashboard_data = dict(dashboard_data, filter=dict(
+    params=period, start=period_start, end=period_end, today=today, error=period_error,
+    orders=url_for('dashboard.records', metric='orders', **route_period)
+  )) %}
+  {% set dashboard_data = dict(dashboard_data, urls=dict(dashboard_data.urls, fallback=url_for('dashboard.admin_dashboard', ui='jinja', **period))) %}
+{% endif %}

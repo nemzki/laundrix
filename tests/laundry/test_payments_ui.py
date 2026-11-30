@@ -1,6 +1,7 @@
 """Stages 4-6: the payment step in the order wizard, preview, stub, receipt step, order page panel,
 payments pages, settings, tracking page and the complete shop workflow."""
 import io
+import json
 import re
 from decimal import Decimal
 
@@ -244,13 +245,20 @@ def test_admin_payment_summaries(admin_client, staff_client, pay):
 
 
 def test_dashboards_show_payment_figures(admin_client, staff_client, pay):
-    assert "\u20b10.00" in page(admin_client, "/dashboard/admin")
+    def metrics(client, url):
+        match = re.search(r'id="laundrix-dashboard-data">(.*?)</script>', page(client, url), re.DOTALL)
+        assert match is not None
+        return {metric["key"]: metric for metric in json.loads(match.group(1))["metrics"]}
+
+    admin_url = "/dashboard/admin?days=1"
+    assert metrics(admin_client, admin_url)["revenue"]["value"] == "\u20b10.00"
     order_from(place(staff_client, PARTIAL_CASH))
-    admin_html = page(admin_client, "/dashboard/admin")
-    assert "Outstanding Balance" in admin_html and "\u20b1100.00" in admin_html and "Collected Today" in admin_html and "\u20b160.00" in admin_html
-    staff_html = page(staff_client, "/dashboard/staff")
-    assert "awaiting receipt confirmation" in staff_html.casefold()
-    assert "collected today" not in staff_html.casefold()
+    admin_metrics = metrics(admin_client, admin_url)
+    assert admin_metrics["owing_total"]["value"] == "\u20b1100.00"
+    assert admin_metrics["revenue"]["value"] == "\u20b160.00"
+    staff_metrics = metrics(staff_client, "/dashboard/staff")
+    assert staff_metrics["awaiting_receipt"]["value"] == "1"
+    assert "revenue" not in staff_metrics
 
 
 def test_navigation_is_role_aware(admin_client, staff_client, pay):

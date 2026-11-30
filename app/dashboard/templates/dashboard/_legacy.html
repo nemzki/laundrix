@@ -5,110 +5,51 @@
 {% block page_head %}
   <link rel="stylesheet" href="{{ url_for('orders.static', filename='css/orders.css') }}">
   <link rel="stylesheet" href="{{ url_for('dashboard.static', filename='css/dashboard.css') }}">
+  {% if admin_area %}
+    <link rel="stylesheet" href="{{ url_for('core.static', filename='react-dashboard/dashboard.css') }}">
+    {% with styles=true %}{% include 'dashboard/_analytics_assets.html' %}{% endwith %}
+  {% endif %}
 {% endblock %}
 {% block page_title %}{{ dashboard_title }}{% endblock %}
 {% block page_subtitle %}{{ dashboard_description }}{% endblock %}
 {% block page_actions %}<a class="btn btn-primary" href="{{ url_for('orders.new_order') }}">{{ icon('plus', 16) }}<span>New Order</span></a>{% endblock %}
 
-{% block content %}
-
-<section class="lx-dash" aria-label="{{ dashboard_title }}">
-{% if admin_area %}
+{% macro render_metrics(group, metrics, tones, details=none) %}
   <div class="lx-dash__group">
-    <h2 class="lx-dash__group-title">Order Overview</h2>
-    <div class="lx-dash__kpi-grid lx-dash__kpi-grid--2">
-      <article class="lx-dash__kpi lx-dash__kpi--primary">
-        <div class="lx-dash__kpi-copy">
-          <p class="lx-dash__kpi-label">Total Orders</p>
-          <p class="lx-dash__kpi-value">{{ stats.total_orders }}</p>
-        </div>
-        <span class="lx-dash__kpi-icon" aria-hidden="true">{{ icon('orders', 18) }}</span>
-      </article>
-      <article class="lx-dash__kpi lx-dash__kpi--primary">
-        <div class="lx-dash__kpi-copy">
-          <p class="lx-dash__kpi-label">Today's Orders</p>
-          <p class="lx-dash__kpi-value">{{ stats.today }}</p>
-        </div>
-        <span class="lx-dash__kpi-icon" aria-hidden="true">{{ icon('plus', 18) }}</span>
-      </article>
-    </div>
-  </div>
-
-  <div class="lx-dash__group">
-    <h2 class="lx-dash__group-title">Operational Status</h2>
+    {% if details %}
+    <header class="dashboard-group-heading"><span class="dashboard-group-icon" data-icon="{{ details.icon }}">{{ metric_icon(details.icon) }}</span><div><h2>{{ group }}</h2><p>{{ details.description }}</p></div></header>
+    {% else %}<h2 class="lx-dash__group-title">{{ group }}</h2>{% endif %}
     <div class="lx-dash__kpi-grid lx-dash__kpi-grid--3">
-      <article class="lx-dash__kpi lx-dash__kpi--progress">
-        <div class="lx-dash__kpi-copy">
-          <p class="lx-dash__kpi-label">Processing</p>
-          <p class="lx-dash__kpi-value">{{ stats.processing }}</p>
-        </div>
-        <span class="lx-dash__kpi-icon" aria-hidden="true">{{ icon('spin', 18) }}</span>
-      </article>
-      <article class="lx-dash__kpi lx-dash__kpi--ready">
-        <div class="lx-dash__kpi-copy">
-          <p class="lx-dash__kpi-label">Ready for Pickup</p>
-          <p class="lx-dash__kpi-value">{{ stats.ready }}</p>
-        </div>
-        <span class="lx-dash__kpi-icon" aria-hidden="true">{{ icon('package', 18) }}</span>
-      </article>
-      <article class="lx-dash__kpi lx-dash__kpi--warn">
-        <div class="lx-dash__kpi-copy">
-          <p class="lx-dash__kpi-label">Awaiting Receipt Confirmation</p>
-          <p class="lx-dash__kpi-value">{{ stats.awaiting_receipt }}</p>
-        </div>
-        <span class="lx-dash__kpi-icon" aria-hidden="true">{{ icon('alert', 18) }}</span>
-      </article>
-    </div>
-  </div>
-
-  <div class="lx-dash__group">
-    <h2 class="lx-dash__group-title">Financial Overview</h2>
-    <div class="lx-dash__kpi-grid lx-dash__kpi-grid--3">
-      <article class="lx-dash__kpi lx-dash__kpi--money">
-        <div class="lx-dash__kpi-copy">
-          <p class="lx-dash__kpi-label">Orders with a Balance</p>
-          <p class="lx-dash__kpi-value">{{ stats.owing_count }}</p>
-        </div>
-        <span class="lx-dash__kpi-icon" aria-hidden="true">{{ icon('receipt', 18) }}</span>
-      </article>
-      <article class="lx-dash__kpi lx-dash__kpi--money">
-        <div class="lx-dash__kpi-copy">
-          <p class="lx-dash__kpi-label">Outstanding Balance</p>
-          <p class="lx-dash__kpi-value">{{ stats.owing_total|peso }}</p>
-        </div>
-        <span class="lx-dash__kpi-icon" aria-hidden="true">{{ icon('wallet', 18) }}</span>
-      </article>
-      <article class="lx-dash__kpi lx-dash__kpi--money">
-        <div class="lx-dash__kpi-copy">
-          <p class="lx-dash__kpi-label">Collected Today</p>
-          <p class="lx-dash__kpi-value">{{ stats.collected_today|peso }}</p>
-        </div>
-        <span class="lx-dash__kpi-icon" aria-hidden="true">{{ icon('chart', 18) }}</span>
-      </article>
-    </div>
-  </div>
-
-{% else %}
-  {# Reuse the dashboard's formatted metrics in the original server interface. #}
-  {% from "dashboard/_data.html" import dashboard_data with context %}
-  {% set tones = {'processing': 'progress', 'ready': 'ready', 'awaiting_receipt': 'warn', 'owing_count': 'money', 'owing_total': 'money'} %}
-  <div class="lx-dash__group">
-    <h2 class="lx-dash__group-title">Daily Operations</h2>
-    <div class="lx-dash__kpi-grid lx-dash__kpi-grid--3">
-      {% for metric in dashboard_data.metrics %}
-        <article class="lx-dash__kpi lx-dash__kpi--{{ tones.get(metric.key, 'primary') }}">
+      {% for metric in metrics %}
+        {% set tag = 'a' if metric.href else 'article' %}
+        <{{ tag }}{% if metric.href %} href="{{ metric.href }}"{% endif %}{% if admin_area %} data-metric="{{ metric.key }}"{% endif %} class="lx-dash__kpi lx-dash__kpi--{{ tones.get(metric.key, 'primary') }}">
           <div class="lx-dash__kpi-copy">
             <p class="lx-dash__kpi-label">{{ metric.label }}</p>
             <p class="lx-dash__kpi-value">{{ metric.value }}</p>
+            {% if metric.scope %}<p class="dashboard-metric-scope">{{ metric.scope }}</p>{% endif %}
           </div>
           <span class="lx-dash__kpi-icon" aria-hidden="true">{{ metric_icon(metric.icon) }}</span>
-        </article>
+        </{{ tag }}>
       {% endfor %}
     </div>
   </div>
+{% endmacro %}
+
+{% block content %}
+
+<section class="lx-dash{% if admin_area %} lx-dash--admin{% endif %}" aria-label="{{ dashboard_title }}">
+{% from "dashboard/_data.html" import dashboard_data with context %}
+{% if admin_area %}{% include 'dashboard/_filters.html' %}{% endif %}
+{% set tones = {'processing': 'progress', 'ready': 'ready', 'awaiting_receipt': 'warn', 'owing_count': 'money', 'owing_total': 'money', 'revenue': 'money'} %}
+{% if admin_area %}
+  {% for group in ['Order Overview', 'Operational Status', 'Financial Overview'] %}
+    {{ render_metrics(group, dashboard_data.metrics|selectattr('group', 'equalto', group), tones, dashboard_data.group_details[group]) }}
+  {% endfor %}
+{% else %}
+  {{ render_metrics('Daily Operations', dashboard_data.metrics, tones) }}
 {% endif %}
 
-  <div class="lx-dash__panels{% if not admin_area %} lx-dash__panels--single{% endif %}">
+  <div class="lx-dash__panels lx-dash__panels--single">
     <section class="lx-dash__panel lx-dash__recent">
       <div class="card-head">
         <h2>Recent orders</h2>
@@ -131,25 +72,10 @@
       {% endif %}
     </section>
 
-    {% if admin_area %}
-    <section class="lx-dash__panel">
-      <div class="card-head"><h2>Popular services</h2></div>
-      {% if stats.popular %}
-        <ul class="lx-dash__services">
-          {% for name, n in stats.popular %}
-            <li class="lx-dash__service">
-              <span class="lx-dash__service-name">{{ name }}</span>
-              <span class="lx-dash__service-count">{{ n }} line{{ '' if n == 1 else 's' }}</span>
-            </li>
-          {% endfor %}
-        </ul>
-      {% else %}
-        <div class="lx-dash__empty"><strong>No data yet</strong>Popular services appear once orders exist.</div>
-      {% endif %}
-    </section>
-    {% endif %}
   </div>
+  {% if admin_area %}{% include 'analytics/_charts.html' %}{% endif %}
+{% if admin_area %}{% include 'analytics/_dashboard_sections.html' %}{% endif %}
 </section>
 {% endblock %}
 
-{% block page_scripts %}{% endblock %}
+{% block page_scripts %}{% if admin_area %}{% include 'dashboard/_analytics_assets.html' %}{% endif %}{% endblock %}

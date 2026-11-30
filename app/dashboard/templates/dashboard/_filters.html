@@ -1,0 +1,21 @@
+{% from 'core/_lucide.html' import lucide %}
+<section class="dashboard-filter" aria-label="Dashboard date filter">
+  <nav class="dashboard-periods" aria-label="Date range presets">
+    {% for days in periods %}
+      <a class="analytics-period" href="{{ url_for(request.endpoint, days=days, ui=request.args.get('ui')) }}"{% if period.days == days|string %} aria-current="page"{% endif %}>{{ 'Today' if days == 1 else 'Last ' ~ days ~ ' Days' }}</a>
+    {% endfor %}
+  </nav>
+  <details{% if period.days == 'custom' or period_error %} open{% endif %}>
+    <summary class="analytics-period dashboard-filter-action"{% if period.days == 'custom' %} aria-current="page"{% endif %}>{{ lucide('calendar', 16) }}Custom Date Range</summary>
+    <form class="dashboard-date-form" method="get">
+      <input type="hidden" name="days" value="custom">
+      {% if request.args.get('ui') %}<input type="hidden" name="ui" value="jinja">{% endif %}
+      <label>From <input type="date" name="start" value="{{ period_start }}" max="{{ today }}" required></label>
+      <label>To <input type="date" name="end" value="{{ period_end }}" max="{{ today }}" required></label>
+      <button class="analytics-btn" type="submit">Apply</button>
+    </form>
+  </details>
+  <p class="dashboard-filter-context" role="status">{{ period_start }} – {{ period_end }} · Philippine time</p>
+  {% if period.days != '1' %}<a class="analytics-period dashboard-filter-action" href="{{ url_for(request.endpoint, days=1, ui=request.args.get('ui')) }}">{{ lucide('rotate-ccw', 16) }}Reset</a>{% endif %}
+  {% if period_error %}<p class="analytics-notice" data-tone="warn" role="alert">{{ period_error }}</p>{% endif %}
+</section>

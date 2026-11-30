@@ -1,0 +1,131 @@
+import { expect, test, type Page } from '@playwright/test'
+
+async function signIn(page: Page, staff: boolean) {
+  await page.goto('/auth/login', { waitUntil: 'domcontentloaded' })
+  await page.locator('#identifier').fill(staff ? 'staff@example.test' : 'browseradmin')
+  await page.locator('#password').fill('Browser-Test-Password!42')
+  await page.locator('form[data-auth-form] button[type=submit]').click()
+  await expect(page).toHaveURL(/dashboard/)
+  await expect(page.locator('#laundrix-dashboard')).toHaveAttribute('data-renderer', 'react')
+}
+
+for (const width of [320, 390, 768, 1440]) {
+  test(`shared toast variants, stack and dismissal at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.emulateMedia({ colorScheme: [390, 1440].includes(width) ? 'dark' : 'light', reducedMotion: 'reduce' })
+    await signIn(page, [320, 768].includes(width))
+    await page.clock.install()
+    await page.evaluate(() => {
+      window.laundrixToast!('success', 'Order status updated', 'The order is now Ready for Pickup.')
+      window.laundrixToast!('error', 'Settle the remaining balance first', 'Settle the balance before releasing this order.')
+      window.laundrixToast!('warning', 'Action requires attention', 'Reference: ' + 'ABCDE12345'.repeat(13))
+      window.laundrixToast!('info', 'Tracking link copied')
+      window.laundrixToast!('info', 'Tracking link copied')
+    })
+    const viewport = page.locator('#laundrix-toasts')
+    const cards = viewport.locator('[data-toast]')
+    await expect(viewport).toHaveCount(1)
+    await expect(cards).toHaveCount(4)
+    const icons = ['circle-check', 'circle-x', 'triangle-alert', 'info']
+    const boxes = await cards.evaluateAll(nodes => nodes.map(node => {
+      const { x, y, right, bottom, width } = node.getBoundingClientRect()
+      return { x, y, right, bottom, width, background: getComputedStyle(node).backgroundColor }
+    }))
+    expect(new Set(boxes.map(box => box.background)).size).toBe(4)
+    for (const [index, box] of boxes.entries()) {
+      expect(box.width).toBe(Math.min(360, width - 32))
+      expect(box.right <= width - 16).toBe(true)
+      if (width < 768) expect(box.x + box.width / 2).toBeCloseTo(width / 2, 0)
+      if (index) expect(box.y - boxes[index - 1].bottom).toBe(8)
+      await expect(cards.nth(index).locator(`.lucide-${icons[index]}`)).toBeVisible()
+    }
+    if (width < 768) {
+      const nav = (await page.getByRole('navigation', { name: 'Primary mobile navigation' }).boundingBox())!
+      expect(boxes[3].bottom).toBeLessThan(nav.y)
+    }
+    await expect(cards.first()).toHaveCSS('font-family', /Geist Sans/)
+    await expect(cards.first()).toHaveCSS('animation-name', 'none')
+    await expect(cards.first().locator('[data-toast-title]')).toHaveCSS('font-weight', '600')
+    await expect(cards.first().locator('[data-toast-message]')).toHaveCSS('font-weight', '400')
+    const warning = cards.filter({ hasText: 'Action requires attention' })
+    expect(await warning.locator('[data-toast-message]').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await page.screenshot({ path: testInfo.outputPath('toast-stack.png') })
+    const success = cards.filter({ hasText: 'Order status updated' })
+    const close = success.getByRole('button', { name: 'Dismiss notification' })
+    const info = cards.filter({ hasText: 'Tracking link copied' })
+    await close.focus()
+    await page.mouse.move(boxes[3].x + 25, boxes[3].y + 12)
+    await page.clock.fastForward(7500)
+    await expect(success).toBeVisible()
+    await expect(info).toBeVisible()
+    await expect(page.locator('[data-toast-live=assertive]')).toContainText('Settle the remaining balance first')
+    await page.keyboard.press('Enter')
+    await expect(success).toHaveCount(0)
+    await page.mouse.move(0, 0)
+    await page.clock.fastForward(7500)
+    await expect(info).toHaveCount(0)
+    await expect(cards).toHaveCount(2)
+    await expect(warning).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  })
+}
+
+test('real analytics, settings, logout and sign-in flashes use the same notification viewport', async ({ page }) => {
+  test.setTimeout(60000)
+  await signIn(page, false)
+  await page.goto('/admin/analytics/export?format=invalid', { waitUntil: 'domcontentloaded' })
+  await expect(page).toHaveURL(/\/dashboard\/admin#export-heading$/)
+  const toast = page.locator('#laundrix-toasts [data-toast]')
+  await expect(toast).toHaveAttribute('data-variant', 'error')
+  await expect(toast.getByRole('alert')).toBeVisible()
+  await toast.getByRole('button', { name: 'Dismiss notification' }).click()
+  await expect(toast).toHaveCount(0)
+  await page.goto('/admin/analytics/export?start=2000-01-01&end=2000-01-01', { waitUntil: 'domcontentloaded' })
+  await expect(toast).toHaveAttribute('data-variant', 'info')
+  await expect(toast).toContainText('There are no records')
+  await page.goto('/payments/settings', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: 'Save Settings', exact: true }).click()
+  await expect(toast).toHaveAttribute('data-variant', 'success')
+  await expect(toast).toContainText('Payment settings saved.')
+  await page.goto('/settings', { waitUntil: 'domcontentloaded' })
+  const name = page.getByLabel('Full name', { exact: true })
+  const original = await name.inputValue()
+  for (const value of [original + ' QA', original]) {
+    await name.fill(value)
+    await page.getByRole('button', { name: 'Save changes', exact: true }).click()
+    await expect(toast).toContainText('Your profile has been updated.')
+    await expect(page.locator('[data-profile-name]')).toHaveText(value)
+  }
+  await page.goto('/dashboard/', { waitUntil: 'domcontentloaded' })
+  await page.locator('form[action="/auth/logout"]').filter({ visible: true }).getByRole('button').click()
+  await expect(toast).toHaveAttribute('data-variant', 'success')
+  await expect(toast).toContainText('You have been signed out.')
+  await page.goto('/auth/login', { waitUntil: 'domcontentloaded' })
+  await page.locator('#identifier').fill('browseradmin')
+  await page.locator('#password').fill('invalid-test-password')
+  await page.locator('form[data-auth-form]').evaluate((form: HTMLFormElement) => form.submit())
+  await expect(toast).toHaveAttribute('data-variant', 'error')
+  await expect(toast.getByRole('alert')).toBeVisible()
+})
+
+test('payment failure keeps the toast dismissible in the native dialog', async ({ page }) => {
+  await signIn(page, true)
+  const listing = await page.request.get('/payments/outstanding')
+  const orderURL = await page.evaluate(html => new DOMParser().parseFromString(html, 'text/html')
+    .querySelector('[data-ob-payment]')?.getAttribute('href')?.split('#')[0], await listing.text())
+  expect(orderURL).toBeTruthy()
+  await page.goto(orderURL!, { waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: 'Record Payment', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Record Payment', exact: true })
+  await page.route('**/orders/*/payments', route => route.fulfill({
+    status: 503, json: { ok: false, errors: { payment: ['The payment could not be confirmed.'] } },
+  }))
+  await dialog.getByRole('button', { name: 'Record Payment', exact: true }).click()
+  const toast = dialog.locator('#laundrix-toasts [data-toast][data-variant=error]')
+  await expect(toast).toContainText('Payment not confirmed')
+  await expect(dialog.locator('[data-payment-errors]')).toBeVisible()
+  await toast.getByRole('button', { name: 'Dismiss notification' }).click()
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(page.locator('body > #laundrix-toasts')).toHaveCount(1)
+})

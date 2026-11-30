@@ -1,7 +1,7 @@
 {# Shared workspace header. #}
 {% set pages = {
   'core.personal_settings': ('Account', 'Personal Settings'),
-  'dashboard.index': ('Overview', 'Admin Dashboard'),
+  'dashboard.index': ('Overview', topbar_title),
   'orders.new_order': ('Operations', 'New Order'),
   'orders.index': ('Operations', 'Manage Orders'),
   'orders.detail': ('Operations', 'Order Details'),
@@ -12,7 +12,6 @@
   'payments.records': ('Finance', 'Payment Records'),
   'payments.summary': ('Finance', 'Payment Summary'),
   'payments.settings': ('Finance', 'Payment Settings'),
-  'analytics.index': ('Insights', 'Analytics & Reports'),
   'audit.index': ('System', 'Audit Logs')
 } %}
 {% set section = 'Finance' if bp == 'payments' else 'Management' if bp in ['catalog', 'staff_admin'] else 'Overview' if bp == 'dashboard' else 'Operations' %}

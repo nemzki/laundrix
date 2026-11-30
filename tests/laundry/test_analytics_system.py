@@ -5,13 +5,13 @@ exercise the real code paths; nothing is written to your real database.
 Run: pytest tests/laundry/test_analytics_system.py -q
 """
 import itertools
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
 
 from app.analytics import exports
-from app.analytics.charts import get_chart_data, parse_period
+from app.analytics.charts import get_chart_data, parse_period, period_bounds, reporting_period
 from app.analytics.ml.policy import DISPOSAL_DAYS
 from app.analytics.ml.system_data import load_records, shop_today, summarize
 from app.extensions import db
@@ -20,6 +20,7 @@ from app.models import (
     OrderStatusHistory, Payment, PaymentMethod, UnclaimedModelRun,
 )
 from app.models.staff_credential import utcnow
+from app.core.timeutil import to_local
 
 _n = itertools.count(1)
 NOT_READY = "Machine learning is not ready. More order records are needed for reliable training."
@@ -85,7 +86,7 @@ def system_runs():
 def test_not_ready_with_few_orders(app, admin_client, method):
     for i in range(5):
         make_order(days_ago=60 + i, picked_after=1, paid=True, method=method)
-    html = admin_client.get("/admin/analytics/").get_data(as_text=True)
+    html = admin_client.get("/admin/analytics/", follow_redirects=True).get_data(as_text=True)
     assert NOT_READY in html
     assert "Not ready" in html
     assert system_runs() == []
@@ -94,23 +95,23 @@ def test_not_ready_with_few_orders(app, admin_client, method):
 def test_trains_automatically_when_enough_confirmed_orders(app, admin_client, method):
     seed_history(method)
     make_order(days_ago=3, method=method)                      # a waiting order to score
-    html = admin_client.get("/admin/analytics/").get_data(as_text=True)
+    html = admin_client.get("/admin/analytics/", follow_redirects=True).get_data(as_text=True)
     runs = system_runs()
     assert len(runs) == 1 and runs[0].is_active
     assert runs[0].n_orders == 120 and runs[0].n_disposed == 24 and runs[0].labels_simulated is False
     assert "Trained" in html and "<th>Risk</th>" in html
-    admin_client.get("/admin/analytics/")                      # no new data -> no retraining
+    admin_client.get("/admin/analytics/", follow_redirects=True)                      # no new data -> no retraining
     assert len(system_runs()) == 1
 
 
 def test_retrains_after_enough_new_outcomes(app, admin_client, method):
     seed_history(method)
-    admin_client.get("/admin/analytics/")
+    admin_client.get("/admin/analytics/", follow_redirects=True)
     for i in range(10):
         disposed = i % 5 == 0
         make_order(days_ago=60 - i, picked_after=None if disposed else 2, disposed=disposed,
                    paid=not disposed, customer_key=i + 2000, method=method)
-    admin_client.get("/admin/analytics/")
+    admin_client.get("/admin/analytics/", follow_redirects=True)
     runs = system_runs()
     assert [r.version for r in runs] == [1, 2]
     assert [r.is_active for r in runs] == [False, True]
@@ -120,7 +121,7 @@ def test_unconfirmed_orders_are_never_training_labels(app, admin_client, method)
     seed_history(method)
     for _ in range(15):                                         # waiting 60 days, nothing recorded
         make_order(days_ago=60, method=method)
-    html = admin_client.get("/admin/analytics/").get_data(as_text=True)
+    html = admin_client.get("/admin/analytics/", follow_redirects=True).get_data(as_text=True)
     assert system_runs()[0].n_orders == 120
     assert f"waited more than {DISPOSAL_DAYS} days with no outcome recorded" in html
 
@@ -134,7 +135,7 @@ def test_imported_history_is_ignored(app, admin_client, method):
             outcome_status="disposed" if i % 4 == 0 else "claimed", status_source="simulated",
         ))
     db.session.commit()
-    html = admin_client.get("/admin/analytics/").get_data(as_text=True)
+    html = admin_client.get("/admin/analytics/", follow_redirects=True).get_data(as_text=True)
     assert NOT_READY in html and system_runs() == []
 
 
@@ -147,7 +148,7 @@ def test_unreliable_model_is_not_used(app, admin_client, method):
         make_order(days_ago=(shop_today() - created).days, picked_after=None if disposed else 2,
                    disposed=disposed, customer_key=5000 + i, method=method)
     make_order(days_ago=2, method=method)
-    html = admin_client.get("/admin/analytics/").get_data(as_text=True)
+    html = admin_client.get("/admin/analytics/", follow_redirects=True).get_data(as_text=True)
     assert system_runs() == []
     assert "Not reliable yet" in html and "<th>Risk</th>" not in html
 
@@ -209,13 +210,166 @@ def test_chart_numbers_come_from_real_orders(app, method):
     assert sum(data["status"]["values"]) == 2 and len(data["orders"]["labels"]) == 7
 
 
-def test_unknown_period_falls_back_to_default():
-    assert [parse_period(x) for x in ("7", "30", "90", "5", "abc", None)] == [7, 30, 90, 30, 30, 30]
+def test_dashboard_period_boundaries_are_inclusive_shop_days_and_exclusive_at_end(app, admin_client, method):
+    today = shop_today()
+    first_day = today - timedelta(days=6)
+    start_utc, end_exclusive_utc = period_bounds(first_day, today)
+    assert to_local(start_utc).date() == first_day and to_local(start_utc).hour == 0
+    assert to_local(end_exclusive_utc).date() == today + timedelta(days=1)
+
+    included = make_order(days_ago=40, paid=True, total=120, method=method)
+    excluded = make_order(days_ago=40, paid=True, total=300, method=method)
+    included.created_at = start_utc
+    included.payments[0].paid_at = start_utc
+    excluded.created_at = end_exclusive_utc
+    excluded.payments[0].paid_at = end_exclusive_utc
+    db.session.commit()
+
+    query = {"days": "7", "start": first_day.isoformat(), "end": today.isoformat()}
+    response = admin_client.get("/dashboard/admin/data", query_string=query)
+    assert response.status_code == 200
+    data = response.json
+    assert data["charts"]["summary"]["orders"] == 1
+    assert data["charts"]["summary"]["revenue"] == "120.00"
+    assert sum(data["charts"]["status"]["values"]) == 2  # current-state distribution stays all-time
+
+    metrics = {metric["key"]: metric for metric in data["dashboard"]["metrics"]}
+    order_rows = admin_client.get(metrics["period_orders"]["href"]).get_data(as_text=True)
+    assert included.reference in order_rows and excluded.reference not in order_rows
+    payment_rows = admin_client.get(metrics["revenue"]["href"]).get_data(as_text=True)
+    assert included.reference in payment_rows and excluded.reference not in payment_rows
+
+
+def test_default_and_invalid_periods_resolve_to_today(monkeypatch):
+    today = date(2026, 1, 5)
+    monkeypatch.setattr("app.analytics.charts.shop_today", lambda: today)
+    assert [parse_period(x) for x in ("7", "30", "90", "5", "abc", None)] == [7, 30, 90, 1, 1, 1]
+    assert reporting_period({}) == (today, today, {"days": "1", "start": "2026-01-05", "end": "2026-01-05"})
+    assert reporting_period({"days": "30"}) == (
+        date(2025, 12, 7), today, {"days": "30", "start": "2025-12-07", "end": "2026-01-05"}
+    )
+
+
+def test_dashboard_without_range_defaults_to_today(app, admin_client):
+    today = shop_today().isoformat()
+    response = admin_client.get("/dashboard/admin/data")
+    assert response.status_code == 200
+    dashboard = response.json["dashboard"]
+    assert dashboard["filter"]["params"] == {"days": "1", "start": today, "end": today}
+    assert dashboard["filter"]["start"] == dashboard["filter"]["end"] == today
+    assert response.json["charts"]["days"] == 1
+    assert len(response.json["charts"]["orders"]["labels"]) == 1
 
 
 def test_page_renders_with_no_data(app, admin_client):
-    html = admin_client.get("/admin/analytics/?days=90").get_data(as_text=True)
+    html = admin_client.get("/admin/analytics/?days=90", follow_redirects=True).get_data(as_text=True)
     assert "No orders in this period." in html and NOT_READY in html
+
+
+def test_dashboard_preserves_prediction_failure_and_independent_export_dates(app, admin_client, monkeypatch):
+    def failed_training(records, today):
+        return None, "error", "Could not train the model.", summarize(records, today)
+
+    monkeypatch.setattr("app.analytics.services.ensure_model", failed_training)
+    today = shop_today()
+    response = admin_client.get("/dashboard/admin?days=custom&start=2000-01-01&end=2000-01-02&ui=jinja")
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert "Training failed" in html and "Could not train the model." in html
+    assert f'id="export-start" value="{today - timedelta(days=29)}"' in html
+    assert 'name="start" value="2000-01-01"' in html
+    assert 'name="dashboard_start" value="2000-01-01"' in html
+    rejected = admin_client.get("/admin/analytics/export?format=invalid&dashboard_days=7")
+    assert rejected.location.startswith("/dashboard/admin?days=7&start=")
+    assert rejected.location.endswith("#export-heading")
+
+
+def test_unified_dashboard_period_and_record_queries_match(app, admin_client, staff_client, method):
+    old = make_order(days_ago=40, paid=True, method=method, total=120, name="Older client")
+    current = make_order(days_ago=0, paid=True, method=method, total=200, name="Period client")
+    original = old.payments[0]
+    db.session.add(Payment(order_id=old.id, kind="reversal", reverses_payment_id=original.id,
+                           method_id=method.id, method_code="cash", method_label="Cash",
+                           amount=original.amount, paid_at=current.created_at))
+    for _ in range(2):
+        db.session.add(OrderItem(order_id=current.id, item_type="service", name="Wash", quantity=1,
+                                 unit="load", unit_price=100, line_total=100))
+    db.session.commit()
+    today = shop_today().isoformat()
+    for days, count in (("1", 1), ("7", 1), ("30", 1), ("90", 2), ("custom", 1)):
+        start = today if days == "custom" else (shop_today() - timedelta(days=int(days) - 1)).isoformat()
+        params = {"days": days, "start": start, "end": today}
+        result = admin_client.get("/dashboard/admin/data", query_string=params)
+        assert result.status_code == 200
+        data = result.json
+        metrics = {m["key"]: m for m in data["dashboard"]["metrics"]}
+        assert data["charts"]["summary"]["orders"] == count
+        assert metrics["total_orders"]["value"] == "2"
+        assert metrics["period_orders"]["value"] == str(count)
+        assert metrics["customers"]["value"] == "2"
+        assert metrics["ready"]["value"] == "2"
+        assert metrics["owing_count"]["value"] == "1"
+        assert metrics["owing_total"]["value"] == "₱120.00"
+        assert metrics["revenue"]["value"] == ("₱200.00" if days == "90" else "₱80.00")
+        assert metrics["collected_today"]["value"] == "₱80.00"
+        assert metrics["waiting"]["value"] == "2"
+        assert data["charts"]["services"]["values"] == [1]
+        orders = admin_client.get(metrics["period_orders"]["href"]).get_data(as_text=True)
+        assert current.reference in orders and (old.reference in orders) == (count == 2)
+        assert f"<strong>{count}</strong> matching order" in orders
+
+    for key in ("total_orders", "waiting"):
+        records = admin_client.get(metrics[key]["href"]).get_data(as_text=True)
+        assert "<strong>2</strong> matching orders" in records
+        assert current.reference in records and old.reference in records
+        assert staff_client.get(metrics[key]["href"]).status_code == 403
+
+    payments = admin_client.get(metrics["revenue"]["href"]).get_data(as_text=True)
+    assert "<strong>2</strong> matching transactions" in payments
+    assert "₱80.00" in payments and "Reversal" in payments and old.reference in payments
+    outstanding = admin_client.get(metrics["owing_total"]["href"]).get_data(as_text=True)
+    assert old.reference in outstanding and current.reference not in outstanding
+    assert "Outstanding Balances" in outstanding and "120.00" in outstanding
+    service = admin_client.get(data["dashboard"]["popular"][0]["href"]).get_data(as_text=True)
+    assert "<strong>1</strong> matching order" in service and current.reference in service
+    assert admin_client.get("/dashboard/admin/data?days=custom").status_code == 400
+    assert staff_client.get("/dashboard/admin/data").status_code == 403
+    assert staff_client.get(metrics["revenue"]["href"]).status_code == 403
+    staff = staff_client.get("/dashboard/staff/data")
+    assert staff.status_code == 200 and staff.json["dashboard"]["role"] == "staff"
+    assert staff.json["charts"] is None and staff.json["waiting"] is None
+    assert admin_client.get("/dashboard/staff/data").status_code == 403
+    legacy = admin_client.get("/admin/analytics/?days=90")
+    assert legacy.status_code == 302 and legacy.location.startswith("/dashboard/admin?days=90&start=")
+    assert legacy.location.endswith("#business-analytics")
+
+
+def test_kpi_record_filters_preserve_period_and_fixed_status(app, admin_client, staff_client, method):
+    complete = make_order(days_ago=2, status=OrderStatus.COMPLETED, paid=True, method=method)
+    processing = make_order(days_ago=1, status=OrderStatus.PROCESSING, method=method)
+    older = make_order(days_ago=40, status=OrderStatus.COMPLETED, paid=True, method=method)
+    period = {"days": "7", "dashboard_days": "30"}
+
+    orders = admin_client.get("/dashboard/admin/records/orders", query_string={
+        **period, "laundry": OrderStatus.COMPLETED, "payment": "paid", "per_page": "30",
+    }).get_data(as_text=True)
+    assert complete.reference in orders
+    assert processing.reference not in orders and older.reference not in orders
+    assert "Showing 1–1 of 1 records" in orders
+    assert 'name="dashboard_days" value="30"' in orders
+
+    fixed = admin_client.get("/dashboard/admin/records/status", query_string={
+        **period, "status": OrderStatus.PROCESSING, "laundry": OrderStatus.COMPLETED,
+    }).get_data(as_text=True)
+    assert processing.reference in fixed and complete.reference not in fixed
+    assert 'name="laundry"' not in fixed
+
+    payments = admin_client.get("/dashboard/admin/records/revenue", query_string={
+        **period, "method": "cash", "kind": "payment",
+    }).get_data(as_text=True)
+    assert complete.reference in payments and older.reference not in payments
+    assert 'name="method"' in payments and 'name="kind"' in payments
+    assert staff_client.get("/orders/customers?dashboard_days=30").status_code == 403
 
 
 # ------------------------------------------------------------------ CSV export
@@ -267,7 +421,7 @@ def test_export_is_admin_only_and_audited(app, admin_client, staff_client, anon_
     assert len(log) == 1 and "orders CSV" in log[0].description
 
 
-def test_export_validation(app, admin_client, method):
+def test_export_validation(app, admin_client, method, monkeypatch):
     make_order(days_ago=0, method=method)
     assert _export(admin_client, dataset="users").status_code == 404
     assert _export(admin_client, start="nope").status_code == 302
@@ -275,6 +429,11 @@ def test_export_validation(app, admin_client, method):
     assert _export(admin_client, start="2020-01-01", end="2026-01-01").status_code == 302
     far = (shop_today() - timedelta(days=1000)).isoformat()
     assert _export(admin_client, start=far, end=far).status_code == 302      # empty range -> message
+    monkeypatch.setattr(exports, "MAX_ROWS", 0)
+    preview = admin_client.get("/admin/analytics/export/preview")
+    assert preview.json == {"ok": True, "rows": 1, "limit": 0, "too_many": True}
+    refused = admin_client.get("/admin/analytics/export", follow_redirects=True)
+    assert "please choose a shorter range or add filters" in refused.get_data(as_text=True)
 
 
 def test_cell_and_range_helpers():

@@ -147,21 +147,40 @@ def customers():
     term = request.args.get("q", "").strip()
     page = request.args.get("page", 1, type=int)
     # Approved customer-directory integration: stable paging and existing ledger eligibility.
+    dashboard_range = None
+    dashboard_args = {}
+    if "dashboard_days" in request.args:
+        from app.analytics.charts import reporting_period
+
+        try:
+            start, end, period = reporting_period({
+                key: request.args.get(f"dashboard_{key}", "") for key in ("days", "start", "end")
+            })
+        except ValueError as exc:
+            abort(400, str(exc))
+        dashboard_range = (start, end)
+        dashboard_args = {f"dashboard_{key}": value for key, value in period.items()}
+    sort = "za" if dashboard_args and request.args.get("sort") == "za" else "az"
+    page_sizes = (services.PAGE_SIZE, 30, 60)
+    per_page = request.args.get("per_page", services.PAGE_SIZE, type=int) if dashboard_args else services.PAGE_SIZE
+    if per_page not in page_sizes:
+        per_page = services.PAGE_SIZE
     customer_filter = request.args.get("filter", "all")
     if customer_filter not in ("all", "owing", "settled"):
         customer_filter = "all"
-    q = db.select(Customer).order_by(Customer.full_name, Customer.id)
+    q = db.select(Customer).order_by(Customer.full_name.desc() if sort == "za" else Customer.full_name, Customer.id)
     if term:
         like = f"%{services._like_escape(term)}%"
         q = q.where(Customer.full_name.ilike(like, escape="\\") | Customer.contact_number.like(like))
     if customer_filter != "all":
         owing = payment_services.orders_by_payment_status("outstanding").with_only_columns(Order.customer_id).order_by(None)
         q = q.where(Customer.id.in_(owing) if customer_filter == "owing" else Customer.id.not_in(owing))
-    pagination = db.paginate(q, page=max(page, 1), per_page=services.PAGE_SIZE, error_out=False)
+    pagination = db.paginate(q, page=max(page, 1), per_page=per_page, error_out=False)
     return render_template(
         "orders/customers.html", pagination=pagination, customers=pagination.items, term=term,
         customer_filter=customer_filter, profiles=services.directory_profiles(pagination.items),
         directory_count=db.session.scalar(db.select(func.count(Customer.id))),
+        dashboard_args=dashboard_args, dashboard_range=dashboard_range, sort=sort, page_sizes=page_sizes,
     )
 
 

@@ -1,15 +1,12 @@
 """Admin-only analytics and reporting routes."""
-from datetime import timedelta
-
-from flask import Response, abort, flash, jsonify, redirect, render_template, request, stream_with_context, url_for
+from flask import Response, abort, flash, jsonify, redirect, request, stream_with_context, url_for
 from flask_login import current_user, login_required
 from sqlalchemy.exc import IntegrityError
 
 from app.analytics import bp
 from app.analytics import exports
-from app.analytics.charts import PERIODS, parse_period
+from app.analytics.charts import reporting_period
 from app.analytics.ml.system_data import shop_today
-from app.analytics.services import get_analytics_report
 from app.audit import services as audit
 from app.core.decorators import role_required
 from app.extensions import db, limiter
@@ -20,22 +17,22 @@ from app.models import Order, OrderDisposal, OrderStatus, Role
 @login_required
 @role_required(Role.ADMIN)
 def index():
-    """Render the admin analytics and reports workspace."""
-    days = parse_period(request.args.get("days"))
-    today = shop_today()
-    return render_template(
-        "analytics/index.html",
-        report=get_analytics_report(days),
-        periods=PERIODS,
-        days=days,
-        export_datasets=exports.DATASETS,
-        export_formats=exports.FORMATS,
-        export_config=exports.ui_config(),
-        export_defaults={
-            "start": (today - timedelta(days=29)).isoformat(),
-            "end": today.isoformat(),
-        },
-    )
+    """Keep bookmarked analytics URLs working after the dashboard merger."""
+    try:
+        _, _, period = reporting_period(request.args)
+    except ValueError:
+        period = {}
+    return redirect(url_for("dashboard.admin_dashboard", _anchor="business-analytics", **period))
+
+
+def _dashboard_redirect(anchor, fields=None):
+    period = {}
+    if fields and fields.get("days"):
+        try:
+            _, _, period = reporting_period(fields)
+        except ValueError:
+            pass
+    return redirect(url_for("dashboard.admin_dashboard", _anchor=anchor, **period))
 
 
 def _parse_export_request():
@@ -61,6 +58,11 @@ def _parse_export_request():
     return dataset, fmt, start, end, columns, filters
 
 
+def _export_redirect():
+    period = {key: request.args.get(f"dashboard_{key}") for key in ("days", "start", "end")}
+    return _dashboard_redirect("export-heading", period)
+
+
 @bp.get("/export/preview", endpoint="export_preview")
 @login_required
 @role_required(Role.ADMIN)
@@ -84,15 +86,15 @@ def export():
         dataset, fmt, start, end, columns, filters = _parse_export_request()
     except exports.ExportError as exc:
         flash(str(exc), "error")
-        return redirect(url_for("analytics.index"))
+        return _export_redirect()
 
     rows = exports.count_rows(dataset, start, end, filters)
     if rows > exports.MAX_ROWS:
         flash(f"That selection has {rows:,} rows; please choose a shorter range or add filters (limit {exports.MAX_ROWS:,}).", "error")
-        return redirect(url_for("analytics.index"))
+        return _export_redirect()
     if rows == 0:
         flash("There are no records that match that date range and those filters.", "info")
-        return redirect(url_for("analytics.index"))
+        return _export_redirect()
 
     details = f"{len(columns)} of {len(exports.COLUMNS[dataset])} columns"
     if filters.describe():
@@ -149,7 +151,7 @@ def dispose(order_id):
         except IntegrityError:  # double-click / two admins at once
             db.session.rollback()
             flash(f"Order {order.reference} is already marked as disposed.", "info")
-    return redirect(url_for("analytics.index"))
+    return _dashboard_redirect("waiting-for-pickup", request.form)
 
 
 @bp.post("/orders/<int:order_id>/undo-dispose", endpoint="undo_dispose")
@@ -169,4 +171,4 @@ def undo_dispose(order_id):
     )
     db.session.commit()
     flash(f"Disposed mark removed from order {reference}.", "success")
-    return redirect(url_for("analytics.index"))
+    return _dashboard_redirect("dashboard-disposals", request.form)

@@ -36,6 +36,7 @@ def test_audit_url_is_admin_only(anon_client, staff_client, admin_client):
 
 def test_sidebar_link_is_only_available_to_admins(admin_client, staff_client):
     assert AUDIT_URL in admin_client.get("/orders/").get_data(as_text=True)
+    assert AUDIT_URL in admin_client.get("/dashboard/").get_data(as_text=True)
     assert AUDIT_URL not in staff_client.get("/orders/").get_data(as_text=True)
 
 

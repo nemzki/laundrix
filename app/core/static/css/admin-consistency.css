@@ -7,13 +7,32 @@ body.app {
 }
 body.app :is(button, input, select, textarea, .btn, .input) { font-family: inherit; }
 body.app .content { width: 100%; max-width: none; padding: 24px 32px 48px; }
-/* One workspace gutter for Admin content, breadcrumbs, and both dashboard paints. */
+/* One document scroll area and header offset for both workspace renderers. */
+html {
+  --lx-workspace-topbar-height: calc(56px + env(safe-area-inset-top, 0px));
+  scroll-padding-top: calc(var(--lx-workspace-topbar-height) + 8px);
+}
+body.app .admin-topbar,
+.lx-react.lx-dashboard :is(.dashboard-static-header, [data-slot=sidebar-inset] > header) {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  min-height: var(--lx-workspace-topbar-height);
+}
 body { --admin-page-gutter: 32px; }
 body.app.admin-workspace .content { margin-inline: 0; padding: 24px var(--admin-page-gutter) 48px; }
 .lx-react.lx-dashboard .dashboard-content { padding: 24px var(--admin-page-gutter) 48px; }
-.lx-react.lx-dashboard .dashboard-static-header { padding-inline: var(--admin-page-gutter); }
-/* SIDEBAR: Style sidebar links and spacing */
-.lx-react.lx-dashboard [data-slot=sidebar-inset] > header { padding-inline: var(--admin-page-gutter) !important; }
+.lx-react.lx-dashboard :is(.dashboard-static-header, [data-slot=sidebar-inset] > header) {
+  padding-inline: var(--admin-page-gutter) !important;
+  background: var(--background);
+  backdrop-filter: none;
+}
+.lx-react.lx-dashboard .dashboard-static-header {
+  height: var(--lx-workspace-topbar-height);
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.lx-react.lx-dashboard .dashboard-native-menu > div { top: var(--lx-workspace-topbar-height); }
+.lx-react.lx-dashboard [data-slot=sidebar-inset] > header { padding-top: calc(8px + env(safe-area-inset-top, 0px)); }
 body.app .page-header { margin-bottom: 24px; gap: 16px; }
 body.app :is(.page-header h1, #wizard .page-header h1) { font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -.025em; }
 body.app .page-header p { font-size: 14px; line-height: 21px; margin-top: 4px; }
@@ -25,8 +44,8 @@ body.app :is(.input, .btn, .table, .modal-body) { font-size: 14px; line-height: 
 body.app :is(.table th, .status, .pill, .badge) { font-weight: 500; }
 body.app .card { border-radius: 12px; }
 body.app .admin-topbar {
-  display: flex; align-items: center; gap: 12px; height: 56px;
-  position: sticky; top: 0; z-index: 30; padding: 0 var(--admin-page-gutter);
+  display: flex; align-items: center; gap: 12px; height: var(--lx-workspace-topbar-height);
+  padding: env(safe-area-inset-top, 0px) var(--admin-page-gutter) 0;
   background: var(--lx-paint-surface, #fff); border-bottom: 1px solid var(--border); min-width: 0;
 }
 body.app .admin-topbar__toggle {
@@ -55,6 +74,7 @@ body.app .admin-topbar li[aria-current] { color: var(--text); font-weight: 500; 
 }
 @media (max-width: 1023px) { body { --admin-page-gutter: 24px; } }
 @media (max-width: 767px) {
+  html { scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
   body { --admin-page-gutter: 16px; }
   body.app .admin-topbar { gap: 8px; }
   body.app.admin-workspace .content { padding: 20px var(--admin-page-gutter) calc(var(--lx-bottom-nav-h) + 24px + env(safe-area-inset-bottom, 0px)); }
@@ -103,10 +123,21 @@ body.app .lx-sidebar__logout .btn {
   min-height: 32px; padding: 5px 10px; border-radius: 8px;
   font-size: 14px; line-height: 20px; font-weight: 500;
 }
+body.app [data-admin-navigation] :is(.lx-sidebar__nav, .offcanvas-body) {
+  min-height: 0; overscroll-behavior-y: contain; scroll-padding-block: 8px;
+}
+body.app [data-admin-navigation] :is(.lx-sidebar__nav, .lx-nav-drawer__nav) .lx-nav__group-label {
+  color: var(--lx-paint-muted-text, var(--lx-muted));
+}
+body.app [data-admin-navigation] :is(.lx-nav__link, .lx-personal-settings-link, .btn):focus-visible {
+  outline: 2px solid var(--lx-primary); outline-offset: -2px;
+}
+body.app [data-admin-navigation] .lx-sidebar__user-meta { flex: 1; min-width: 0; }
+body.app [data-admin-navigation] .lx-sidebar__user-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (min-width: 768px) and (max-width: 960px) {
   body.app .lx-sidebar { display: flex; }
   body.app .main { margin-left: var(--sidebar-w); }
-  body.app .app-topbar--mobile, body.app .lx-bottom-nav { display: none; }
+  body.app .lx-bottom-nav { display: none; }
   body.app .content { padding: 24px; }
 }
 /* FORM: Style form fields and labels */

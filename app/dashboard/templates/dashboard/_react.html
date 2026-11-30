@@ -9,6 +9,7 @@
   <link id="laundrix-dashboard-css" rel="stylesheet" href="{{ url_for('core.static', filename='react-dashboard/dashboard.css') }}">
   <link rel="stylesheet" href="{{ url_for('core.static', filename='css/order-status.css') }}">
   <link rel="stylesheet" href="{{ url_for('core.static', filename='css/admin-consistency.css') }}">
+  {% if admin_area %}{% with styles=true %}{% include 'dashboard/_analytics_assets.html' %}{% endwith %}{% endif %}
 {% endblock %}
 {% block body %}
 {% from 'dashboard/_data.html' import dashboard_data with context %}
@@ -32,27 +33,37 @@
   <div class="dashboard-static-shell">
     <aside class="dashboard-static-sidebar" aria-label="{{ d.user.label }} sidebar"><a class="dashboard-brand" href="{{ d.urls.home }}"><img src="{{ d.urls.brand }}" alt="Laundrix" width="34" height="40"><strong>Laundrix</strong></a>{{ navigation() }}{{ account() }}</aside>
     <div class="dashboard-static-main">
-      <!-- Introductory information and controls for this part of the page. --><header class="dashboard-static-header"><details class="dashboard-native-menu"><summary aria-label="Open navigation">{{ icon('menu',18) }}</summary><div>{{ navigation() }}{{ account() }}</div></details><span>Overview / <strong>{{ d.title }}</strong></span></header>
+      <!-- Introductory information and controls for this part of the page. --><header class="dashboard-static-header"><details class="dashboard-native-menu"><summary aria-label="Open navigation">{{ icon('menu',18) }}</summary><div>{{ navigation() }}{{ account() }}</div></details><nav aria-label="Breadcrumb">Overview <span aria-hidden="true">/</span> <strong aria-current="page">{{ d.title }}</strong></nav></header>
       <!-- Primary content identified as a landmark for assistive technology. --><main id="dashboard-main" tabindex="-1" class="dashboard-content">
         <div class="dashboard-heading"><div><h1>{{ d.title }}</h1><p>{{ d.description }}</p></div><a class="dashboard-native-button dashboard-primary" href="{{ d.urls.newOrder }}">{{ icon('plus',16) }}New Order</a></div>
+        {% if admin_area %}{% include 'dashboard/_filters.html' %}{% endif %}
+        <div class="dashboard-data">
         {% set groups = ['Order Overview','Operational Status','Financial Overview'] if admin_area else ['Daily Operations'] %}
-        {% for group in groups %}<section class="dashboard-group" aria-label="{{ group }}"><h2>{{ group }}</h2><div class="dashboard-metrics{% if group == 'Order Overview' %} dashboard-metrics-two{% endif %}">
-          {% for m in d.metrics if m.group == group %}<div data-slot="card" class="dashboard-card dashboard-metric" data-metric="{{ m.key }}"><div><p class="dashboard-metric-label">{{ m.label }}</p><p class="dashboard-metric-value">{{ m.value }}</p></div><span class="dashboard-metric-icon" aria-hidden="true">{{ metric_icon(m.icon) }}</span></div>{% endfor %}
+        {% for group in groups %}<section class="dashboard-group" aria-label="{{ group }}">
+          {% if admin_area %}{% set details = d.group_details[group] %}
+          <header class="dashboard-group-heading"><span class="dashboard-group-icon" data-icon="{{ details.icon }}">{{ metric_icon(details.icon) }}</span><div><h2>{{ group }}</h2><p>{{ details.description }}</p></div></header>
+          {% else %}<h2>{{ group }}</h2>{% endif %}
+          <div class="dashboard-metrics{% if group == 'Order Overview' %} dashboard-metrics-overview{% endif %}">
+          {% for m in d.metrics if m.group == group %}{% set tag = 'a' if m.href else 'div' %}<{{ tag }}{% if m.href %} href="{{ m.href }}"{% endif %} data-slot="card" class="dashboard-card dashboard-metric" data-metric="{{ m.key }}"><div><p class="dashboard-metric-label">{{ m.label }}</p><p class="dashboard-metric-value">{{ m.value }}</p>{% if m.scope %}<p class="dashboard-metric-scope">{{ m.scope }}</p>{% endif %}</div><span class="dashboard-metric-icon" aria-hidden="true">{{ metric_icon(m.icon) }}</span></{{ tag }}>{% endfor %}
         </div></section>{% endfor %}
-        <div class="dashboard-panels{% if not admin_area %} dashboard-panels-single{% endif %}">
+        <div class="dashboard-panels dashboard-panels-single">
           <!-- REACT: Recent orders shown while React loads --><section data-slot="card" class="dashboard-card dashboard-panel"><div class="dashboard-panel-heading"><h2>Recent Orders</h2><a href="{{ d.urls.orders }}">View All</a></div>
             {% if d.recent %}
             <div class="dashboard-recent-desktop"><table class="dashboard-table"><caption class="sr-only">Recent Orders</caption><thead><tr><th scope="col">Order Reference</th><th scope="col">Customer</th><th scope="col" class="dashboard-currency">Total</th><th scope="col">Status</th></tr></thead><tbody>{% for row in d.recent %}<tr><td><a class="dashboard-reference" href="{{ row.url }}">{{ row.reference }}</a></td><td>{{ row.customer }}</td><td class="dashboard-currency">{{ row.total }}</td><td><span class="dashboard-status" data-tone="{{ row.tone }}" data-laundry-status="{{ row.value }}">{{ row.status }}</span></td></tr>{% endfor %}</tbody></table></div>
             <div class="dashboard-recent-mobile">{% for row in d.recent %}<article><a class="dashboard-reference" href="{{ row.url }}">{{ row.reference }}</a><p>{{ row.customer }}</p><p>Total <strong>{{ row.total }}</strong></p><span class="dashboard-status" data-tone="{{ row.tone }}" data-laundry-status="{{ row.value }}">{{ row.status }}</span></article>{% endfor %}</div>
-            {% else %}<div class="dashboard-empty"><strong>No orders yet</strong><p>Create the first order to see activity here.</p></div>{% endif %}
+            {% else %}<div class="dashboard-empty"><strong>{{ 'No orders in this period' if admin_area else 'No orders yet' }}</strong></div>{% endif %}
           </section>
-          {% if admin_area %}<section data-slot="card" class="dashboard-card dashboard-panel"><div class="dashboard-panel-heading"><h2>Popular Services</h2></div>{% if d.popular %}<ul class="dashboard-popular">{% for row in d.popular %}<li><span>{{ row.name }}</span><span>{{ row.count }} line{{ '' if row.count == 1 else 's' }}</span></li>{% endfor %}</ul>{% else %}<div class="dashboard-empty"><strong>No data yet</strong><p>Popular services appear once orders exist.</p></div>{% endif %}</section>{% endif %}
         </div>
-        <a class="dashboard-fallback" href="{{ d.urls.fallback }}">Use Original Interface</a>
+        {% if admin_area %}{% include 'analytics/_charts.html' %}{% endif %}
+        {% if admin_area %}<div id="dashboard-analytics-slot">{% include 'analytics/_dashboard_sections.html' %}</div>{% endif %}
+        </div>
       </main>
     </div>
   </div>
 </div>
-<div id="laundrix-dashboard-portals" class="lx-react lx-dashboard"></div>
+<div id="laundrix-dashboard-portals" class="lx-react lx-dashboard" data-dashboard-role="{{ d.role }}"></div>
 {% endblock %}
-{% block scripts %}<script type="module" src="{{ url_for('core.static', filename='react-dashboard/dashboard.js') }}"></script>{% endblock %}
+{% block scripts %}
+  {% if admin_area %}{% include 'dashboard/_analytics_assets.html' %}{% endif %}
+  <script type="module" src="{{ url_for('core.static', filename='react-dashboard/dashboard.js') }}"></script>
+{% endblock %}

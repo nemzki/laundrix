@@ -1,0 +1,59 @@
+<div id="dashboard-charts-slot" class="lx-react lx-dashboard" data-dashboard-role="admin"
+  data-records-url="{{ url_for('dashboard.records', metric='orders').rsplit('/', 1)[0] }}"
+  data-period="{{ period|tojson|forceescape }}">
+  {% set c = report.charts %}
+    <section aria-labelledby="business-analytics-heading" id="business-analytics">
+    <header class="dashboard-heading analytics-section-heading">
+      <div>
+        <h2 id="business-analytics-heading">Analytics &amp; Reports</h2>
+        <p>Business activity, unclaimed-order predictions and data exports.</p>
+      </div>
+    </header>
+    <section class="analytics-activity" aria-labelledby="analytics-activity-heading">
+    <div class="analytics-bar">
+      <h3 id="analytics-activity-heading">Business Activity</h3>
+    </div>
+    <div class="analytics-grid">
+      <article class="dashboard-card dashboard-panel analytics-card">
+        <div class="dashboard-panel-heading"><div><h2>Orders per day</h2><p class="analytics-sub">New orders created.</p></div></div>
+        <div class="analytics-chart" data-chart="orders">
+          <canvas id="chart-orders" role="img" aria-label="Orders per day"{% if not (c.summary.orders) %} hidden{% endif %}></canvas>
+          <p class="analytics-empty"{% if c.summary.orders %} hidden{% endif %}>No orders in this period.</p>
+        </div>
+        <a class="analytics-chart-link dashboard-reference" data-chart-period-link="orders" href="{{ url_for('dashboard.records', metric='orders', **period) }}">View orders</a>
+      </article>
+      <article class="dashboard-card dashboard-panel analytics-card">
+        <div class="dashboard-panel-heading"><div><h2>Revenue per day</h2><p class="analytics-sub">Payments received, minus reversals.</p></div></div>
+        <div class="analytics-chart" data-chart="revenue">
+          <canvas id="chart-revenue" role="img" aria-label="Revenue per day"{% if not (c.revenue.entries) %} hidden{% endif %}></canvas>
+          <p class="analytics-empty"{% if c.revenue.entries %} hidden{% endif %}>No payments recorded in this period.</p>
+        </div>
+        <a class="analytics-chart-link dashboard-reference" data-chart-period-link="revenue" href="{{ url_for('dashboard.records', metric='revenue', **period) }}">View transactions</a>
+      </article>
+      <article class="dashboard-card dashboard-panel analytics-card">
+        <div class="dashboard-panel-heading"><div><h2>Order status</h2><p class="analytics-sub">All orders by current status.</p></div></div>
+        <div class="analytics-chart" data-chart="status">
+          <canvas id="chart-status" role="img" aria-label="Order status distribution"{% if not (c.status['values']|sum) %} hidden{% endif %}></canvas>
+          <p class="analytics-empty"{% if c.status['values']|sum %} hidden{% endif %}>No orders yet.</p>
+        </div>
+        <details class="analytics-chart-links">
+          <summary>View orders by status</summary>
+          <ul>{% for status in c.status["keys"] %}
+            <li><a class="dashboard-reference" data-chart-status-link="{{ status }}"
+              href="{{ url_for('dashboard.records', metric='status', status=status, **period) }}">{{ c.status.labels[loop.index0] }} ({{ c.status['values'][loop.index0] }})</a></li>
+          {% endfor %}</ul>
+        </details>
+      </article>
+      <article class="dashboard-card dashboard-panel analytics-card">
+        <div class="dashboard-panel-heading"><div><h2>Most used services</h2><p class="analytics-sub">Orders containing each service or package.</p></div></div>
+        <div class="analytics-chart" data-chart="services">
+          <canvas id="chart-services" role="img" aria-label="Most used services"{% if not (c.services.labels) %} hidden{% endif %}></canvas>
+          <p class="analytics-empty"{% if c.services.labels %} hidden{% endif %}>No services ordered in this period.</p>
+        </div>
+      </article>
+    </div>
+    </section>
+
+    </section>
+  <script type="application/json" id="analytics-chart-data">{{ report.charts|tojson }}</script>
+</div>

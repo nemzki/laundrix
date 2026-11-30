@@ -18,6 +18,7 @@
   var countLabel = document.getElementById("export-column-count");
   var submitBtn = document.getElementById("export-submit");
   var previewUrl = form.getAttribute("data-preview-url");
+  var disclosure = form.closest("details");
   var STORE = "laundrix.export.columns.";
   var lastPreview = null;      // { ok, rows, too_many, limit } for the current form values
   var timer = null;
@@ -99,8 +100,10 @@
   }
   function schedulePreview() {
     lastPreview = null;
-    say("Checking how many records match…");
     clearTimeout(timer);
+    if (controller) { controller.abort(); }
+    if (disclosure && !disclosure.open) { return; }
+    say("Checking how many records match…");
     timer = setTimeout(runPreview, 300);
   }
   function runPreview() {
@@ -132,7 +135,9 @@
   form.addEventListener("change", function (e) {
     var t = e.target;
     if (t.name === "columns") { columnsChanged(); }
-    else if (t === startInput || t === endInput || t.type === "checkbox") { schedulePreview(); }
+    else if (t === startInput || t === endInput || t.type === "checkbox") {
+      schedulePreview();
+    }
   });
   all("[data-range-days]").forEach(function (b) {
     b.addEventListener("click", function () { setRange(b.getAttribute("data-range-days")); });
@@ -166,6 +171,10 @@
     }
   });
 
+  if (disclosure) {
+    if (location.hash === "#export-heading") { disclosure.open = true; }
+    disclosure.addEventListener("toggle", schedulePreview);
+  }
   updateButton();
   showDataset();
 })();

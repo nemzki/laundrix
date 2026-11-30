@@ -1,0 +1,141 @@
+{% from 'core/_lucide.html' import lucide %}
+<section id="laundrix-analytics" class="lx-react lx-dashboard" data-dashboard-role="admin" aria-label="Predictions and reports">
+  {% macro pct(v) %}{{ ((v * 100)|round(1))|string|replace('.0', '') }}%{% endmacro %}
+  {% set ml = report.ml %}
+  {% set m = ml.model %}
+  {% set info = ml.info %}
+
+  <div class="analytics-stack">
+    <article class="dashboard-card dashboard-panel analytics-card" aria-labelledby="ml-heading">
+      <div class="dashboard-panel-heading">
+        <div><h2 id="ml-heading">Unclaimed order prediction</h2><p class="analytics-sub">Learns from your own orders which unclaimed laundry is likely to be disposed of after {{ report.disposal_days }} days.</p></div>
+        <span class="analytics-pill" data-tone="{{ 'low' if ml.status == 'trained' else 'medium' if ml.status in ('not_reliable', 'error') else 'neutral' }}">
+          {% if ml.status == 'trained' %}Trained · v{{ m.version }}{% elif ml.status == 'not_reliable' %}Not reliable yet{% elif ml.status == 'error' %}Training failed{% else %}Not ready{% endif %}
+        </span>
+      </div>
+
+      <div class="analytics-body">
+        {% if ml.status == 'trained' %}
+          <div class="analytics-stats">
+            <div class="analytics-stat"><span>Training orders</span><strong>{{ m.n_orders }}</strong></div>
+            <div class="analytics-stat"><span>Of those, disposed</span><strong>{{ m.n_disposed }}</strong></div>
+            <div class="analytics-stat"><span>Accuracy</span><strong>{{ pct(m.metrics.accuracy) }}</strong></div>
+            <div class="analytics-stat"><span>Recall</span><strong>{{ pct(m.metrics.recall) }}</strong></div>
+            <div class="analytics-stat"><span>Precision</span><strong>{{ pct(m.metrics.precision) }}</strong></div>
+            <div class="analytics-stat"><span>ROC-AUC</span><strong>{{ pct(m.metrics.roc_auc) }}</strong></div>
+          </div>
+          <p class="analytics-meta">Trained {{ m.trained_at|localdt('%b %d, %Y') }} on confirmed orders ready {{ m.data_start.strftime('%b %d') }} – {{ m.data_end.strftime('%b %d, %Y') }} · tested on the newest {{ m.metrics.test_orders }} · retrains automatically as new outcomes are recorded</p>
+          <div class="analytics-chips">
+            {% for factor in m.factors %}<span class="analytics-chip">{{ factor.label }} · {{ 'raises' if factor.raises_risk else 'lowers' }} risk</span>{% endfor %}
+          </div>
+          {% if ml.message %}<div class="analytics-notice" data-tone="warn">{{ ml.message }}</div>{% endif %}
+        {% else %}
+          <div class="analytics-notice" data-tone="{{ 'warn' if ml.status in ('not_reliable', 'error') else 'neutral' }}">{{ ml.message }}</div>
+          {% if ml.status == 'not_ready' %}
+          <div class="analytics-progress-list">
+            <label class="analytics-progress"><span>Confirmed orders</span><progress max="{{ info.need_total }}" value="{{ [info.labelled, info.need_total]|min }}"></progress><strong>{{ info.labelled }} / {{ info.need_total }}</strong></label>
+            <label class="analytics-progress"><span>Picked up</span><progress max="{{ info.need_each }}" value="{{ [info.claimed, info.need_each]|min }}"></progress><strong>{{ info.claimed }} / {{ info.need_each }}</strong></label>
+            <label class="analytics-progress"><span>Disposed</span><progress max="{{ info.need_each }}" value="{{ [info.disposed, info.need_each]|min }}"></progress><strong>{{ info.disposed }} / {{ info.need_each }}</strong></label>
+          </div>
+          <p class="analytics-meta">Only orders with a confirmed outcome that became ready at least {{ report.disposal_days }} days ago count (picked up, or marked disposed below).</p>
+          {% endif %}
+        {% endif %}
+        {% if info.overdue_unresolved %}
+          <div class="analytics-notice" data-tone="warn">{{ info.overdue_unresolved }} order{{ '' if info.overdue_unresolved == 1 else 's' }} {{ 'has' if info.overdue_unresolved == 1 else 'have' }} waited more than {{ report.disposal_days }} days with no outcome recorded. Mark them as disposed (or update their status) so they count as confirmed records.</div>
+        {% endif %}
+      </div>
+
+    </article>
+
+    <article class="dashboard-card dashboard-panel analytics-card" id="dashboard-waiting">{% include "analytics/_waiting.html" %}</article>
+
+    <div id="dashboard-disposals">{%- include "analytics/_disposals.html" -%}</div>
+
+    <details class="dashboard-card dashboard-panel analytics-card dashboard-export" aria-labelledby="export-heading">
+      <summary class="dashboard-panel-heading">
+        <div><h2 id="export-heading">Export data</h2><p class="analytics-sub">Download selected records as CSV or Excel.</p></div>
+        {{ lucide('chevron-down', 16) }}
+      </summary>
+      <div class="analytics-body">
+        <form class="export-form" id="export-form" method="get" action="{{ url_for('analytics.export') }}" data-preview-url="{{ url_for('analytics.export_preview') }}" novalidate>
+          <p class="analytics-meta">Exports exclude customer phone numbers.</p>
+          <input type="hidden" name="custom" value="1">
+          {% for name, value in period.items() %}<input type="hidden" data-dashboard-period name="dashboard_{{ name }}" value="{{ value }}">{% endfor %}
+
+          <div class="export-row">
+            <label>Records
+              <select name="dataset" id="export-dataset">{% for key, label in export_datasets.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+            </label>
+            <fieldset class="export-format">
+              <legend>File type</legend>
+              {% for key, label in export_formats.items() %}
+              <label class="export-choice"><input type="radio" name="format" value="{{ key }}"{% if loop.first %} checked{% endif %}><span>{{ label }}{% if key == 'xlsx' %} (.xlsx){% else %} (.csv){% endif %}</span></label>
+              {% endfor %}
+            </fieldset>
+            <label>From<input type="date" name="start" id="export-start" value="{{ export_defaults.start }}" max="{{ export_defaults.max }}" required></label>
+            <label>To<input type="date" name="end" id="export-end" value="{{ export_defaults.end }}" max="{{ export_defaults.max }}" required></label>
+            <div class="export-quick" role="group" aria-label="Quick date ranges">
+              <button type="button" class="analytics-btn" data-range-days="7">7 days</button>
+              <button type="button" class="analytics-btn" data-range-days="30">30 days</button>
+              <button type="button" class="analytics-btn" data-range-days="90">90 days</button>
+              <button type="button" class="analytics-btn" data-range-days="month">This month</button>
+            </div>
+          </div>
+
+          <section class="export-section" aria-labelledby="export-filters-heading">
+            <h3 id="export-filters-heading">Filters <span class="analytics-sub">Leave everything unticked to include all records.</span></h3>
+            {% for dataset, cfg in export_config.items() %}
+            {% set first_dataset = loop.first %}
+            <div class="export-filterset" data-dataset="{{ dataset }}"{% if not first_dataset %} hidden{% endif %}>
+              {% for f in cfg.filters %}
+              <fieldset class="export-filter"{% if not first_dataset %} disabled{% endif %}>
+                <legend>{{ f.label }}</legend>
+                <div class="export-pills">
+                  {% for o in f.options %}<label class="export-pill"><input type="checkbox" name="{{ f.name }}" value="{{ o.value }}"><span>{{ o.label }}</span></label>{% endfor %}
+                </div>
+              </fieldset>
+              {% endfor %}
+            </div>
+            {% endfor %}
+          </section>
+
+          <section class="export-section" aria-labelledby="export-columns-heading">
+            <div class="export-columns-head">
+              <h3 id="export-columns-heading">Columns <span class="analytics-sub" id="export-column-count" aria-live="polite"></span></h3>
+              <div class="export-presets">
+                {% for dataset, cfg in export_config.items() %}
+                <span class="export-preset-set" data-dataset="{{ dataset }}"{% if not loop.first %} hidden{% endif %}>
+                  <button type="button" class="analytics-btn" data-preset="defaults">Standard</button>
+                  {% for p in cfg.presets %}<button type="button" class="analytics-btn" data-preset="{{ p.id }}">{{ p.label }}</button>{% endfor %}
+                  <button type="button" class="analytics-btn" data-preset="all">Select all</button>
+                  <button type="button" class="analytics-btn" data-preset="none">Clear</button>
+                </span>
+                {% endfor %}
+              </div>
+            </div>
+            {% for dataset, cfg in export_config.items() %}
+            <fieldset class="export-columnset" data-dataset="{{ dataset }}"{% if not loop.first %} hidden disabled{% endif %}>
+              <legend class="export-sr">Columns for {{ cfg.label }}</legend>
+              {% for g in cfg.groups %}
+              <div class="export-group">
+                <p class="export-group-name">{{ g.name }}</p>
+                {% for col in g.columns %}
+                <label class="export-check"><input type="checkbox" name="columns" value="{{ col.key }}"{% if col.default %} checked{% endif %}><span>{{ col.label }}</span></label>
+                {% endfor %}
+              </div>
+              {% endfor %}
+            </fieldset>
+            {% endfor %}
+          </section>
+
+          <div class="export-footer">
+            <p class="export-summary" id="export-summary" role="status" aria-live="polite">Checking how many records match…</p>
+            <button class="analytics-btn analytics-btn-primary" id="export-submit" type="submit">Download CSV</button>
+          </div>
+        </form>
+        <script type="application/json" id="analytics-export-config">{{ export_config|tojson }}</script>
+      </div>
+    </details>
+
+  </div>
+</section>

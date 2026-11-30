@@ -1,0 +1,51 @@
+{% from 'core/_icons.html' import icon %}
+{% from 'core/_lucide.html' import lucide %}
+{% from 'core/_forms.html' import render_pagination %}
+
+{% macro hidden_args(args) %}
+  {% for key, value in args.items() if value is not none and value != '' %}
+    <input type="hidden" name="{{ key }}" value="{{ value }}">
+  {% endfor %}
+{% endmacro %}
+
+{% macro record_search(id, value, placeholder, maxlength=150) %}
+  <div class="dashboard-record-search">
+    <label class="tw:sr-only" for="{{ id }}">Search</label>
+    {{ icon('search', 16) }}
+    <input class="input" id="{{ id }}" type="search" name="q" value="{{ value }}" placeholder="{{ placeholder }}" maxlength="{{ maxlength }}">
+  </div>
+{% endmacro %}
+
+{% macro record_select(name, label, options, value, id=none, all_label=none) %}
+  {% set id = id or 'records-' ~ name %}
+  <label class="tw:sr-only" for="{{ id }}">{{ label }}</label>
+  {% if name == 'sort' %}<div class="dashboard-record-sort"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 16 4 4 4-4M7 20V4m14 4-4-4-4 4m4-4v16"/></svg>{% endif %}
+  <select class="input" id="{{ id }}" name="{{ name }}">
+    {% if all_label %}<option value="">{{ all_label }}</option>{% endif %}
+    {% for key, text in options %}<option value="{{ key }}"{% if key == value %} selected{% endif %}>{{ text }}</option>{% endfor %}
+  </select>
+  {% if name == 'sort' %}</div>{% endif %}
+{% endmacro %}
+
+{% macro record_reset(href, customer=false) %}
+  <a class="btn btn-outline dashboard-record-reset" href="{{ href }}"{% if customer %} data-customer-page{% endif %}>{{ lucide('rotate-ccw',16) }} Reset</a>
+{% endmacro %}
+
+{% macro back_to_dashboard(href) %}
+  <a class="btn btn-outline dashboard-back-to-dashboard" href="{{ href }}">{{ lucide('layout-dashboard', 18) }}<span>Back to Dashboard</span></a>
+{% endmacro %}
+
+{% macro record_footer(pagination, endpoint, args, page_sizes) %}
+  <footer class="dashboard-records-footer">
+    <span>Showing {{ pagination.first }}–{{ pagination.last }} of {{ pagination.total }} records</span>
+    <form method="get" action="{{ url_for(endpoint, metric=args.get('metric')) if args.get('metric') else url_for(endpoint) }}" data-record-autosubmit>
+      {{ hidden_args(dict(args, per_page=none, metric=none)) }}
+      <label for="records-per-page">Rows per page</label>
+      <select class="input" id="records-per-page" name="per_page">
+        {% for size in page_sizes %}<option value="{{ size }}"{% if size == pagination.per_page %} selected{% endif %}>{{ size }}</option>{% endfor %}
+      </select>
+      <noscript><button class="btn btn-outline" type="submit">Apply</button></noscript>
+    </form>
+    {{ render_pagination(pagination, endpoint, **args) }}
+  </footer>
+{% endmacro %}

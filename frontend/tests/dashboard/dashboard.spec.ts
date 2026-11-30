@@ -7,6 +7,86 @@ async function login(page: Page, role: 'admin' | 'staff') {
   await page.locator(`form[data-auth-form] button[type=submit]`).click()
   await expect(page).toHaveURL(/\/dashboard\//)
 }
+
+for (const width of [320, 390, 768, 1024, 1440]) {
+  test(`Staff operational workspace matches Admin chrome at ${width}px`, async ({ page, context, browser }, testInfo) => {
+    test.setTimeout(90000)
+    const viewport = { width, height: 900 }
+    await page.setViewportSize(viewport)
+    await login(page, 'staff')
+    const payload = JSON.parse((await page.locator('#laundrix-dashboard-data').textContent())!)
+    const order = payload.recent[0]?.url
+    expect(order).toBeTruthy()
+    const adminContext = await browser.newContext({ viewport, baseURL: testInfo.project.use.baseURL })
+    try {
+      const admin = await adminContext.newPage()
+      await login(admin, 'admin')
+      const chrome = (view: Page) => view.locator('.admin-topbar, main.content').evaluateAll(nodes => nodes.map(node => {
+        const { x, width, height } = node.getBoundingClientRect()
+        const { fontFamily, paddingLeft, paddingRight, backgroundColor } = getComputedStyle(node)
+        return { x, width, height: node.tagName === 'HEADER' ? height : null, fontFamily, paddingLeft, paddingRight, backgroundColor }
+      }))
+      for (const [label, path] of Object.entries({
+        orders: '/orders/', new: '/orders/new', balances: '/payments/outstanding',
+        settings: payload.urls.settings, detail: order,
+      })) {
+        await Promise.all([page.goto(path), admin.goto(path)])
+        await Promise.all([page.evaluate(() => document.fonts.ready), admin.evaluate(() => document.fonts.ready)])
+        await expect(page.locator('.admin-topbar')).toBeVisible()
+        await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toHaveText((await admin.getByRole('navigation', { name: 'Breadcrumb' }).textContent())!)
+        expect(await chrome(page)).toEqual(await chrome(admin))
+        await expect(page.locator('.app-topbar--mobile')).toHaveCount(0)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+        if (label === 'orders' || label === 'detail') {
+          await page.screenshot({ path: testInfo.outputPath(`staff-${label}.png`) })
+          await admin.screenshot({ path: testInfo.outputPath(`admin-${label}.png`) })
+        }
+      }
+      const toggle = page.getByRole('button', { name: 'Toggle sidebar' })
+      await toggle.click()
+      if (width < 768) {
+        const drawer = page.getByRole('dialog', { name: 'Menu' })
+        await expect(drawer).toBeVisible()
+        await expect(drawer.getByRole('link', { name: 'Outstanding Balances' })).toBeVisible()
+        await expect(drawer.getByRole('link', { name: /Customers|Staff Management|Payment Records/ })).toHaveCount(0)
+        await page.keyboard.press('Escape')
+        await expect(drawer).toBeHidden()
+        await expect(page.getByRole('navigation', { name: 'Primary mobile navigation' })).toBeVisible()
+      } else {
+        await expect(page.locator('#app-sidebar')).toBeHidden()
+        await toggle.click()
+        await expect(page.locator('#app-sidebar')).toBeVisible()
+        await expect(page.locator('#app-sidebar')).toHaveCSS('width', '256px')
+      }
+      await expect(page.locator('.order-detail__layout .card')).toHaveCount(4)
+      const qr = page.locator('[data-tracking-image]')
+      await expect(qr).toBeVisible()
+      expect(await qr.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+      await expect(qr).toHaveCSS('width', width < 768 ? '132px' : '156px')
+      const history = page.getByRole('button', { name: 'History', exact: true })
+      await history.click()
+      const sheet = page.getByRole('dialog', { name: 'Order History' })
+      await expect(sheet).toBeVisible()
+      await expect.poll(async () => {
+        const box = (await sheet.boundingBox())!
+        return Math.round(box.x + box.width)
+      }).toBe(width)
+      await page.keyboard.press('Escape')
+      await expect(sheet).toBeHidden()
+      await expect(history).toBeFocused()
+      await page.getByRole('button', { name: 'Record Payment', exact: true }).click()
+      const payment = page.getByRole('dialog', { name: 'Record Payment', exact: true })
+      await expect(payment).toBeVisible()
+      await payment.getByRole('button', { name: 'Close', exact: true }).click()
+      await expect(payment).toBeHidden()
+      await expect(page.locator('#reversePaymentModal')).toHaveCount(0)
+      expect((await context.request.get('/admin/analytics/')).status()).toBe(403)
+    } finally {
+      await adminContext.close()
+    }
+  })
+}
+
 async function assertDataParity(page: Page) {
   const legacy = await page.request.get('/dashboard/?ui=jinja')
   expect(legacy.status()).toBe(200)
@@ -128,23 +208,23 @@ for (const role of ['admin', 'staff'] as const) for (const width of role === 'st
     await expect(page.locator('#laundrix-dashboard')).toHaveAttribute('data-renderer', 'react')
     await page.evaluate(() => document.fonts.ready)
     const data = await assertDataParity(page)
-    expect(data.metrics).toHaveLength(role === 'admin' ? 8 : 7)
+    expect(data.metrics).toHaveLength(role === 'admin' ? 13 : 7)
     if (role === 'staff') {
       await expect(page.getByRole('heading', { name: 'Staff Dashboard', exact: true })).toBeVisible()
       await expect(page.getByText("Today's laundry operations at a glance.")).toBeVisible()
       const heading = page.locator('.dashboard-heading')
       const newOrder = heading.getByRole('button', { name: 'New Order' })
       await expect(newOrder).toHaveAttribute('href', data.urls.newOrder)
-      if (width < 768) await expect(newOrder).toHaveCSS('height', '44px')
+      await expect(newOrder).toHaveCSS('height', '36px')
       await expect(page.getByRole('link', { name: 'View All' })).toHaveAttribute('href', data.urls.orders)
       await expect(page.locator('.dashboard-content')).toHaveCSS('padding-left', width < 768 ? '16px' : width < 1024 ? '24px' : '32px')
       await expect(heading).toHaveCSS('font-family', /Geist Sans/)
       await expect(page.locator('[data-metric]').first()).toHaveCSS('border-radius', '14px')
       await expect(page.locator('.dashboard-metric-value').first()).toHaveCSS('font-size', '26px')
       const grid = page.locator('.dashboard-metrics')
-      expect(await grid.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(width < 768 ? 1 : width < 1024 ? 2 : 3)
+      expect(await grid.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(width < 1024 ? 1 : 3)
       expect(data.popular).toEqual([])
-      expect(data.metrics.map((metric: { key: string }) => metric.key)).not.toContain('collected_today')
+      expect(data.metrics.map((metric: { key: string }) => metric.key)).not.toContain('revenue')
       for (const path of ['/dashboard/admin', '/orders/customers', '/admin/services/', '/admin/staff/', '/payments/', '/payments/summary', '/payments/settings']) {
         expect((await page.request.get(path)).status(), path).toBe(403)
       }
@@ -195,7 +275,10 @@ test('server rendering stays usable without JavaScript and explicit rollback ret
   const serverPage = await context.newPage()
   await serverPage.goto('/dashboard/')
   await expect(serverPage.locator('#laundrix-dashboard')).toHaveAttribute('data-renderer', 'server')
-  await expect(serverPage.locator('[data-metric]')).toHaveCount(8)
+  await expect(serverPage.locator('[data-metric]')).toHaveCount(13)
+  await serverPage.getByRole('link', { name: 'Today', exact: true }).click()
+  await expect(serverPage).toHaveURL(/days=1$/)
+  await expect(serverPage.locator('[data-metric="today"]')).toHaveCount(0)
   await serverPage.locator('summary[aria-label="Open navigation"]').click()
   await expect(serverPage.locator('.dashboard-native-menu').getByRole('link', { name: 'Staff Management', exact: true })).toBeVisible()
   await serverPage.goto('/dashboard/?ui=jinja')
@@ -214,7 +297,7 @@ test('failed stylesheet returns to Jinja; blocked script retains complete server
   await page.route('**/react-dashboard/dashboard.js', route => route.abort())
   await page.goto('/dashboard/')
   await expect(page.locator('#laundrix-dashboard')).toHaveAttribute('data-renderer', 'server')
-  await expect(page.locator('[data-metric]')).toHaveCount(8)
+  await expect(page.locator('[data-metric]')).toHaveCount(13)
 })
 
 for (const role of ['admin', 'staff'] as const) for (const width of [320, 768, 1440]) test(`${role} first server paint and React retain geometry at ${width}px`, async ({ page }) => {
@@ -224,7 +307,7 @@ for (const role of ['admin', 'staff'] as const) for (const width of [320, 768, 1
   const gate = new Promise<void>(resolve => { release = resolve })
   await page.route('**/react-dashboard/dashboard.js', async route => { await gate; await route.continue() })
   await page.goto('/dashboard/', { waitUntil: 'commit' })
-  await expect(page.locator('[data-metric]')).toHaveCount(role === 'admin' ? 8 : 7)
+  await expect(page.locator('[data-metric]')).toHaveCount(role === 'admin' ? 13 : 7)
   await page.waitForFunction(() => Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel=stylesheet]')).every(link => Boolean(link.sheet)))
   await page.evaluate(() => document.fonts.ready)
   const before = await page.locator('.dashboard-heading, [data-metric], .dashboard-panels').evaluateAll(elements => elements.map(element => {

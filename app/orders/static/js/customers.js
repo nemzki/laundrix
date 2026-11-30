@@ -46,6 +46,7 @@
   window.addEventListener("resize",positionEditHint);
   document.addEventListener("keydown",function(event){if(event.key==="Escape") hideEditHints();});
   var search=root.querySelector("[name=q]"), filter=root.querySelector("[name=filter]");
+  var sort=root.querySelector("[name=sort]");
   var sheet=document.getElementById("customerSheet"), sheetUI=window.laundrixDialog(sheet);
   var modal=document.getElementById("customerModal"), modalUI=window.laundrixDialog(modal);
   var form=document.getElementById("customerForm"), submit=form.querySelector("[type=submit]");
@@ -65,6 +66,7 @@
     var url=new URL(root.dataset.indexUrl,location.origin);
     if(search.value.trim()) url.searchParams.set("q",search.value.trim());
     if(filter.value!=="all") url.searchParams.set("filter",filter.value);
+    if(sort?.value==="za") url.searchParams.set("sort","za");
     return url;
   }
   /* Fetch the customer list for the current filters and update the directory. */
@@ -91,7 +93,8 @@
       document.querySelector("[data-directory-count]").textContent=doc.querySelector("[data-directory-count]").textContent;
       if(!push || document.activeElement!==search) search.value=url.searchParams.get("q") || "";
       filter.value=doc.querySelector("#customer-filter").value;
-      root.querySelector("[data-customer-page]").hidden=!search.value.trim() && filter.value==="all";
+      if(sort) sort.value=doc.querySelector("[name=sort]").value;
+      else root.querySelector("[data-customer-page]").hidden=!search.value.trim() && filter.value==="all";
       root.dataset.state="ready";root.querySelector("[data-customer-announcement]").textContent=results.dataset.total+" matching customers loaded.";
       if(push) history.pushState(null,"",url);else if(clamped) history.replaceState(null,"",url);
       return true;
@@ -103,6 +106,7 @@
   // SEARCH: Refresh after the user stops typing
   search.addEventListener("input",function(){clearTimeout(debounce);debounce=setTimeout(function(){loadDirectory(queryURL(),true);},300);});
   filter.addEventListener("change",function(){loadDirectory(queryURL(),true);});
+  sort?.addEventListener("change",function(){loadDirectory(queryURL(),true);});
   /* Restore the page state when the user moves through browser history. */
   window.addEventListener("popstate",function(){loadDirectory(new URL(location.href),false);});
   /* Show the sheet status. */
@@ -181,7 +185,7 @@
   }
   root.addEventListener("click",function(event){
     if(event.target.closest("[data-customer-retry]")){loadDirectory(lastURL,lastURL.href!==location.href);return;}
-    var pageLink=event.target.closest(".cm-pagination a, [data-customer-page]");
+    var pageLink=event.target.closest(".cm-pagination a, .dashboard-records-footer .pagination a, [data-customer-page]");
     if(pageLink && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.button===0){event.preventDefault();loadDirectory(new URL(pageLink.href),true);return;}
     var action=event.target.closest("[data-view-customer], [data-edit-customer]");
     if(!action) return;
@@ -191,7 +195,7 @@
     else openEditor("edit",url,id,false,action);
   });
   // MODAL: Open the add customer form
-  document.querySelector("[data-add-customer]").addEventListener("click",function(event){if(event.ctrlKey || event.metaKey || event.shiftKey) return;event.preventDefault();openEditor("add",root.dataset.createUrl,null,false,event.currentTarget);});
+  document.querySelector("[data-add-customer]")?.addEventListener("click",function(event){if(event.ctrlKey || event.metaKey || event.shiftKey) return;event.preventDefault();openEditor("add",root.dataset.createUrl,null,false,event.currentTarget);});
   sheet.querySelector("[data-sheet-edit]").addEventListener("click",function(){if(selected) openEditor("edit",profileURL,selected.id,true,null);});
   sheet.addEventListener("dialog:hidden",function(){if(profileController) profileController.abort();profileController=null;if(viewTrigger?.isConnected) viewTrigger.focus();});
   // Enable editing after the dialog opens, so typing cannot

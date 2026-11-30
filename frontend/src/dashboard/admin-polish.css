@@ -36,11 +36,5 @@
 .lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-metrics { grid-auto-rows: 1fr; }
 
 @media (max-width: 1023px) {
-  .lx-react.lx-dashboard[data-dashboard-role=admin] .dashboard-metrics { grid-template-columns: minmax(0, 1fr); }
-}
-@media (min-width: 768px) and (max-width: 1023px) {
-  .lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (max-width: 767px) {
-  .lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-heading .dashboard-primary { min-height: 44px; }
+  .lx-react.lx-dashboard .dashboard-metrics { grid-template-columns: minmax(0, 1fr); }
 }

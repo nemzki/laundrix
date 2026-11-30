@@ -1,5 +1,5 @@
 /** Present dashboard data as summary cards and operational views. */
-import { useLayoutEffect } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { LayoutDashboard, Plus, ClipboardList, Wallet, Users, Shirt, UserCog, Receipt, ChartNoAxesCombined, Settings,
   LoaderCircle, PackageCheck, TriangleAlert, LogOut, MoreHorizontal } from 'lucide-react'
 import { AppShell, AppHeader, type NavigationSection } from '@prototype/components/laundrix/app-shell'
@@ -8,11 +8,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@prototype/components/ui/button'
 import { TooltipProvider } from '@prototype/components/ui/tooltip'
 import { useSidebar } from '@prototype/components/ui/sidebar'
-import type { DashboardData, DashboardIcon } from './data'
+import { parseDashboard, type DashboardData, type DashboardIcon } from './data'
+import { DateFilter } from './DateFilter'
 
 const icons = { dashboard: LayoutDashboard, plus: Plus, orders: ClipboardList, wallet: Wallet, users: Users,
   services: Shirt, staff: UserCog, receipt: Receipt, chart: ChartNoAxesCombined, settings: Settings,
-  processing: LoaderCircle, ready: PackageCheck, alert: TriangleAlert } satisfies Record<DashboardIcon, React.ComponentType<{ size?: number; 'aria-hidden'?: boolean }>>
+  processing: LoaderCircle, ready: PackageCheck, alert: TriangleAlert, audit: ClipboardList } satisfies Record<DashboardIcon, React.ComponentType<{ size?: number; 'aria-hidden'?: boolean }>>
 
 function Account({ data }: { data: DashboardData }) {
   return <div className="dashboard-account"><div className="dashboard-user">
@@ -41,14 +42,100 @@ function RecentOrders({ data }: { data: DashboardData }) {
       <TableHeader><TableRow><TableHead scope="col">Order Reference</TableHead><TableHead scope="col">Customer</TableHead><TableHead scope="col" className="dashboard-currency">Total</TableHead><TableHead scope="col">Status</TableHead></TableRow></TableHeader>
       <TableBody>{data.recent.map(row => <TableRow key={row.reference}><TableCell><a className="dashboard-reference" href={row.url}>{row.reference}</a></TableCell><TableCell>{row.customer}</TableCell><TableCell className="dashboard-currency">{row.total}</TableCell><TableCell>{status(row)}</TableCell></TableRow>)}</TableBody>
     </Table></div><div className="dashboard-recent-mobile">{data.recent.map(row => <article key={row.reference}><a className="dashboard-reference" href={row.url}>{row.reference}</a><p>{row.customer}</p><p>Total <strong>{row.total}</strong></p>{status(row)}</article>)}</div></> :
-      <div className="dashboard-empty"><strong>No orders yet</strong><p>Create the first order to see activity here.</p></div>}
+      <div className="dashboard-empty"><strong>{data.filter ? 'No orders in this period' : 'No orders yet'}</strong>{!data.filter && <p>Create the first order to see activity here.</p>}</div>}
   </Card>
 }
 // NAVBAR: Render dashboard navigation, metrics, and activity
-export function Dashboard({ data, onReady }: { data: DashboardData; onReady: () => void }) {
+export function Dashboard({ data: initial, onReady }: { data: DashboardData; onReady: () => void }) {
+  const [data, setData] = useState(initial)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const pending = useRef<AbortController | undefined>(undefined)
+  const periodSearch = useRef(location.search)
+  const api = initial.refresh_url
+
+  const changePeriod = useCallback(async (params: URLSearchParams, updateUrl = true, background = false) => {
+    if (background && (document.hidden || pending.current)) return
+    pending.current?.abort()
+    const controller = new AbortController()
+    pending.current = controller
+    if (!background) {
+      setLoading(true)
+      setError(null)
+    }
+    try {
+      const response = await fetch(`${api}?${params}`, { signal: controller.signal, headers: { Accept: 'application/json' } })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Could not update the dashboard. Try again.')
+      const updated = parseDashboard(result.dashboard)
+      if (!controller.signal.aborted) {
+        setData(updated)
+        if (updated.filter) document.dispatchEvent(new CustomEvent('dashboard:period', { detail: {
+          charts: result.charts, filter: updated.filter, waiting: result.waiting, disposals: result.disposals,
+          metrics: Object.fromEntries(updated.metrics.map(metric => [metric.key, metric.value])),
+        } }))
+        if (updateUrl) {
+          const next = new URL(location.href)
+          for (const key of ['days', 'start', 'end']) next.searchParams.delete(key)
+          const range = updated.filter?.params
+          if (range) {
+            for (const [key, value] of Object.entries(range)) next.searchParams.set(key, value)
+          } else {
+            params.forEach((value, key) => next.searchParams.set(key, value))
+          }
+          if (next.href !== location.href) history.pushState(null, '', next)
+          periodSearch.current = next.search
+        }
+      }
+    } catch (failure) {
+      if (!controller.signal.aborted && !background) {
+        setError(failure instanceof Error && failure.message.startsWith('Choose an ordered date range')
+          ? failure.message : 'Could not update the dashboard. Try again.')
+      }
+    } finally {
+      if (pending.current === controller) {
+        pending.current = undefined
+        if (!background) setLoading(false)
+      }
+    }
+  }, [api])
+
+  useEffect(() => {
+    const restorePeriod = () => {
+      if (periodSearch.current === location.search) return
+      periodSearch.current = location.search
+      void changePeriod(new URLSearchParams(location.search), false)
+    }
+    const refresh = () => { void changePeriod(new URLSearchParams(location.search), false, true) }
+    const timer = window.setInterval(refresh, 30_000)
+    window.addEventListener('popstate', restorePeriod)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('popstate', restorePeriod)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+      pending.current?.abort()
+    }
+  }, [changePeriod])
+  useEffect(() => {
+    if (initial.role !== 'admin') return
+    const selectPreset = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      if (!(event.target instanceof Element)) return
+      const link = event.target.closest<HTMLAnchorElement>('#dashboard-charts-slot a[data-dashboard-preset]')
+      if (!link?.dataset.dashboardPreset) return
+      event.preventDefault()
+      void changePeriod(new URLSearchParams({ days: link.dataset.dashboardPreset }))
+    }
+    document.addEventListener('click', selectPreset)
+    return () => document.removeEventListener('click', selectPreset)
+  }, [changePeriod, initial.role])
   useLayoutEffect(onReady, [onReady])
   const navigation: NavigationSection[] = data.navigation.map(section => ({ label: section.label,
-    items: section.items.map(item => ({ label: item.label, href: item.url, icon: icons[item.icon], active: item.active, roles: [data.role] })) }))
+    items: section.items.map(item => ({ label: item.label, href: item.url,
+      icon: icons[item.icon], active: item.active, roles: [data.role] })) }))
   const groups = [...new Set(data.metrics.map(metric => metric.group))]
   return <TooltipProvider><AppShell role={data.role} sections={navigation} account={<Account data={data} />}
     brand={<a className="dashboard-brand" href={data.urls.home}><img src={data.urls.brand} alt="Laundrix" width={34} height={40} /><strong>Laundrix</strong></a>}
@@ -57,23 +144,31 @@ export function Dashboard({ data, onReady }: { data: DashboardData; onReady: () 
       <div className="dashboard-heading"><div><h1>{data.title}</h1><p>{data.description}</p></div>
         <Button className="dashboard-primary" nativeButton={false} render={<a href={data.urls.newOrder} />}><Plus aria-hidden="true" />New Order</Button>
       </div>
-      {groups.map(group => <section className="dashboard-group" key={group} aria-label={group}><h2>{group}</h2>
-        <div className={`dashboard-metrics${group === 'Order Overview' ? ' dashboard-metrics-two' : ''}`}>
+      {data.filter && <DateFilter filter={data.filter} loading={loading} error={error} changePeriod={changePeriod} />}
+      <div className="dashboard-data" aria-busy={loading || undefined}>
+      {groups.map(group => {
+        const details = data.group_details?.[group]
+        const GroupIcon = details && icons[details.icon]
+        return <section className="dashboard-group" key={group} aria-label={group}>
+        {details && GroupIcon ? <header className="dashboard-group-heading">
+          <span className="dashboard-group-icon" data-icon={details.icon}><GroupIcon size={18} aria-hidden={true} /></span>
+          <div><h2>{group}</h2><p>{details.description}</p></div>
+        </header> : <h2>{group}</h2>}
+        <div className={`dashboard-metrics${group === 'Order Overview' ? ' dashboard-metrics-overview' : ''}`}>
           {data.metrics.filter(metric => metric.group === group).map(metric => {
             const Icon = icons[metric.icon]
-            return <Card className="dashboard-card dashboard-metric" key={metric.key} data-metric={metric.key}>
-              <div><p className="dashboard-metric-label">{metric.label}</p><p className="dashboard-metric-value">{metric.value}</p></div><span className="dashboard-metric-icon"><Icon size={18} aria-hidden={true} /></span>
-            </Card>
+            const content = <><div><p className="dashboard-metric-label">{metric.label}</p><p className="dashboard-metric-value">{metric.value}</p>
+              {metric.scope && <p className="dashboard-metric-scope">{metric.scope}</p>}</div><span className="dashboard-metric-icon"><Icon size={18} aria-hidden={true} /></span></>
+            return metric.href
+              ? <a data-slot="card" className="dashboard-card dashboard-metric" key={metric.key} data-metric={metric.key} href={metric.href}>{content}</a>
+              : <Card className="dashboard-card dashboard-metric" key={metric.key} data-metric={metric.key}>{content}</Card>
           })}
         </div>
-      </section>)}
-      <div className={`dashboard-panels${data.role === 'staff' ? ' dashboard-panels-single' : ''}`}><RecentOrders data={data} />
-        {data.role === 'admin' && <Card className="dashboard-card dashboard-panel" aria-label="Popular Services"><div className="dashboard-panel-heading"><h2>Popular Services</h2></div>
-          {data.popular.length ? <ul className="dashboard-popular">{data.popular.map((item, index) => <li key={`${item.name}-${index}`}><span>{item.name}</span><span>{item.count} line{item.count === 1 ? '' : 's'}</span></li>)}</ul> :
-            <div className="dashboard-empty"><strong>No data yet</strong><p>Popular services appear once orders exist.</p></div>}
-        </Card>}
+      </section>})}
+      <div className="dashboard-panels dashboard-panels-single"><RecentOrders data={data} /></div>
+      {data.filter && <div data-dashboard-charts-target />}
+      {data.filter && <div data-dashboard-analytics-target />}
       </div>
-      <a className="dashboard-fallback" href={data.urls.fallback}>Use Original Interface</a>
     </div><BottomNavigation data={data} />
   </AppShell></TooltipProvider>
 }

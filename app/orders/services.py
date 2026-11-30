@@ -433,7 +433,7 @@ def status_counts():
     return counts
 
 
-def dashboard_stats():
+def dashboard_stats(bounds=None):
     """Collect the numbers shown on the dashboard.
 
     Includes order counts, orders created today, recent and popular items, how much is owed and
@@ -443,21 +443,24 @@ def dashboard_stats():
     today = db.session.scalar(
         db.select(func.count(Order.id)).where(Order.created_at >= start, Order.created_at < end)
     )
-    recent = db.session.execute(
-        db.select(Order).order_by(Order.created_at.desc(), Order.id.desc()).limit(6)
-    ).scalars().all()
-    popular = db.session.execute(
-        db.select(OrderItem.name, func.count(OrderItem.id).label("n"))
-        .where(OrderItem.item_type != "addon")
-        .group_by(OrderItem.name).order_by(func.count(OrderItem.id).desc()).limit(5)
-    ).all()
+    recent_query = db.select(Order)
+    if bounds:
+        recent_query = recent_query.where(Order.created_at >= bounds[0], Order.created_at < bounds[1])
+    recent = db.session.scalars(recent_query.order_by(Order.created_at.desc(), Order.id.desc()).limit(6)).all()
     owing_count, owing_total = payment_services.outstanding_summary()
     awaiting = db.session.scalar(db.select(func.count(Order.id)).where(Order.received_at.is_(None)))
-    return {
+    stats = {
         "owing_count": owing_count, "owing_total": owing_total, "awaiting_receipt": awaiting or 0,
-        "collected_today": payment_services.collections_total(start, end),
         "total_orders": sum(counts.values()), "today": today or 0, "counts": counts,
         "pending": counts[OrderStatus.RECEIVED] + counts[OrderStatus.PENDING],
         "processing": counts[OrderStatus.PROCESSING], "ready": counts[OrderStatus.READY],
-        "recent": recent, "popular": popular,
+        "recent": recent,
     }
+    if bounds is None:
+        stats["collected_today"] = payment_services.collections_total(start, end)
+        stats["popular"] = db.session.execute(
+            db.select(OrderItem.name, func.count(OrderItem.id).label("n"))
+            .where(OrderItem.item_type != "addon")
+            .group_by(OrderItem.name).order_by(func.count(OrderItem.id).desc()).limit(5)
+        ).all()
+    return stats

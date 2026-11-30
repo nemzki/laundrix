@@ -8,6 +8,7 @@
 /* Typography. Keep text sizes, weights, and spacing consistent. */
 .lx-react.lx-dashboard .dashboard-heading h1, .lx-react.lx-dashboard .dashboard-group > h2, .lx-react.lx-dashboard .dashboard-panel-heading h2 { color: var(--foreground); }
 .lx-react.lx-dashboard .dashboard-content { display: flex; flex-direction: column; gap: 24px; padding: 24px 32px; min-width: 0; width: 100%; }
+.lx-react.lx-dashboard .dashboard-data { display: grid; gap: 24px; min-width: 0; }
 .lx-react.lx-dashboard .dashboard-heading { display: flex; align-items: end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .lx-react.lx-dashboard .dashboard-heading p { margin-top: 4px; color: var(--muted-foreground); }
 .lx-react.lx-dashboard .dashboard-group { display: grid; gap: 12px; }
@@ -21,7 +22,7 @@
 .lx-react.lx-dashboard .dashboard-metric-value { margin-top: 8px; font-size: 26px; line-height: 34px; font-weight: 600; letter-spacing: -.025em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .lx-react.lx-dashboard .dashboard-metric-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--primary); background: var(--accent); flex-shrink: 0; }
 /* Layout and containers. Arrange the main regions and control the space between them. */
-.lx-react.lx-dashboard .dashboard-panels { display: grid; grid-template-columns: minmax(0,2fr) minmax(0,1fr); gap: 24px; align-items: start; }
+.lx-react.lx-dashboard .dashboard-panels { display: grid; grid-template-columns: minmax(0,1fr); gap: 24px; align-items: start; }
 .lx-react.lx-dashboard .dashboard-panels-single { grid-template-columns: minmax(0,1fr); }
 .lx-react.lx-dashboard .dashboard-panel { padding: 0; gap: 0; }
 .lx-react.lx-dashboard .dashboard-panel-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px; }
@@ -31,7 +32,7 @@
 .lx-react.lx-dashboard .dashboard-table th { color: var(--muted-foreground); background: var(--muted); font-size: 12px; font-weight: 500; }
 .lx-react.lx-dashboard .dashboard-table tr:last-child td { border-bottom: 0; }
 .lx-react.lx-dashboard .dashboard-reference { font-family: var(--lx-font-mono); font-size: 12px; font-weight: 600; }
-.lx-react.lx-dashboard .dashboard-reference:hover, .lx-react.lx-dashboard .dashboard-fallback:hover { text-decoration: underline; }
+.lx-react.lx-dashboard .dashboard-reference:hover { text-decoration: underline; }
 .lx-react.lx-dashboard .dashboard-popular { list-style: none; padding: 0 16px 8px; }
 .lx-react.lx-dashboard .dashboard-popular li { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); }
 .lx-react.lx-dashboard .dashboard-popular li span:first-child { min-width: 0; overflow-wrap: anywhere; }
@@ -44,12 +45,17 @@
 .lx-react.lx-dashboard .dashboard-account { padding: 8px; display: grid; gap: 12px; }
 .lx-react.lx-dashboard .dashboard-user { display: flex; align-items: center; gap: 10px; }
 .lx-react.lx-dashboard .dashboard-user > div { display: grid; min-width: 0; }
+.lx-react.lx-dashboard[data-dashboard-role="admin"] [data-sidebar="content"] { overscroll-behavior-y: contain; scroll-padding-block: 8px; }
+.lx-react.lx-dashboard[data-dashboard-role="admin"] :is([data-slot="sidebar-menu-button"], .dashboard-nav-link, .lx-personal-settings-link, .dashboard-logout):focus-visible {
+  outline: 2px solid var(--primary); outline-offset: -2px;
+}
+.lx-react.lx-dashboard[data-dashboard-role="admin"] .dashboard-user > div { flex: 1; }
+.lx-react.lx-dashboard[data-dashboard-role="admin"] .dashboard-user strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lx-react.lx-dashboard .dashboard-user strong { font-size: 13px; overflow-wrap: anywhere; font-weight: 600; }
 .lx-react.lx-dashboard .dashboard-user span:not(.dashboard-avatar) { font-size: 12px; color: var(--muted-foreground); }
 .lx-react.lx-dashboard .dashboard-avatar, .lx-react.lx-dashboard .dashboard-user img { width: 36px; height: 36px; border-radius: 8px; flex-shrink: 0; }
 .lx-react.lx-dashboard .dashboard-avatar { display: grid; place-items: center; background: var(--accent); color: var(--primary); font-size: 12px; }
 .lx-react.lx-dashboard .dashboard-logout { width: 100%; }
-.lx-react.lx-dashboard .dashboard-fallback { font-size: 12px; color: var(--muted-foreground); align-self: start; }
 .lx-react.lx-dashboard .dashboard-static-shell { display: grid; grid-template-columns: 256px minmax(0,1fr); min-height: 100svh; background: var(--background); }
 /* SIDEBAR: Style sidebar links and spacing */
 .lx-react.lx-dashboard .dashboard-static-sidebar { position: sticky; top: 0; height: 100svh; display: flex; flex-direction: column; background: var(--sidebar); border-right: 1px solid var(--border); overflow-y: auto; }

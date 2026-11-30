@@ -1,0 +1,75 @@
+{% extends 'core/app_shell.html' %}
+{% from 'dashboard/_record_controls.html' import hidden_args, record_search, record_select, record_reset, record_footer, back_to_dashboard %}
+{% block title %}{{ title }} · Laundrix{% endblock %}
+{% block body_class %}{{ super() }} admin-workspace{% endblock %}
+{% block page_head %}
+  <link rel="stylesheet" href="{{ url_for('orders.static', filename='css/orders.css') }}">
+  <link rel="stylesheet" href="{{ url_for('analytics.static', filename='css/analytics.css') }}">
+  <link rel="stylesheet" href="{{ url_for('dashboard.static', filename='css/records.css') }}">
+{% endblock %}
+{% block page_title %}{{ title }}{% endblock %}
+{% block page_subtitle %}{{ context }}{% if dashboard_range != metric_range or args.metric in ('all-orders', 'waiting', 'status', 'awaiting', 'balance') %} · Dashboard period {{ dashboard_range[0].strftime('%b %d, %Y') }} – {{ dashboard_range[1].strftime('%b %d, %Y') }}{% endif %}
+  · <span class="dashboard-records-count"><strong>{{ pagination.total }}</strong> matching {{ 'transaction' if payment_view else 'order' }}{{ '' if pagination.total == 1 else 's' }}
+  {% if amount is not none %} · {{ 'Net collected' if payment_view else 'Total outstanding' }} <strong>{{ amount|peso }}</strong>{% endif %}</span>
+{% endblock %}
+{% block page_actions %}{{ back_to_dashboard(dash_url) }}{% endblock %}
+{% block content %}
+<section class="card dashboard-records" aria-label="{{ title }} records">
+  <form class="dashboard-records-filters" method="get" role="search" aria-label="Search these records" data-record-autosubmit>
+    {{ hidden_args(dict(base_args, metric=none, per_page=args.per_page)) }}
+    {{ record_search('dashboard-records-search', args.q, 'Search order, customer, method or reference' if payment_view else 'Search order reference or customer') }}
+    {% for name, label, options in filters %}
+      {{ record_select(name, label, options, selected.get(name), all_label=label) }}
+    {% endfor %}
+    {{ record_select('sort', 'Sort', sort_options, args.sort) }}
+    <button class="tw:sr-only" type="submit">Apply filters</button>
+    {{ record_reset(url_for('dashboard.records', **dict(base_args, per_page=args.per_page))) }}
+  </form>
+  {% if pagination.items %}
+  <div class="table-wrap" tabindex="0" role="region" aria-label="{{ title }} table">
+    <table class="table">
+      <thead><tr>
+        <th scope="col">Order reference</th><th scope="col">Customer</th>
+        {% if payment_view %}
+        <th scope="col">Payment reference</th><th scope="col">Recorded</th><th scope="col">Method</th><th scope="col">Transaction</th><th scope="col" class="num">Amount</th>
+        {% elif waiting_by_id is not none %}
+        <th scope="col">Ready</th><th scope="col">Waiting</th><th scope="col">Time left</th><th scope="col">Risk</th><th scope="col" class="num">Total</th>
+        {% else %}
+        <th scope="col">Created</th><th scope="col">Laundry status</th><th scope="col">Payment status</th><th scope="col" class="num">{{ 'Balance due' if balance_view else 'Total' }}</th>
+        {% endif %}
+      </tr></thead>
+      <tbody>
+      {% for row in pagination.items %}
+        {% set order = row.order if payment_view else row %}
+        <tr>
+          <td><a class="dashboard-record-primary" href="{{ url_for('orders.detail', reference=order.reference) }}">{{ order.reference }}</a></td>
+          <td>{{ order.customer_name }}</td>
+          {% if payment_view %}
+            <td>{{ row.reference or '#' ~ row.id }}</td>
+            <td>{{ row.paid_at|localdt }}</td>
+            <td>{{ row.method_label }}</td>
+            <td><span class="status status-{{ 'neutral' if row.is_reversal or row.reversal else 'success' }}">{{ 'Reversal' if row.is_reversal else 'Reversed payment' if row.reversal else 'Payment' }}</span></td>
+            <td class="num">{{ (-row.amount if row.is_reversal else row.amount)|peso }}</td>
+          {% elif waiting_by_id is not none %}
+            {% set waiting = waiting_by_id[order.id] %}
+            <td>{{ waiting.ready_date.strftime('%b %d, %Y') }}</td>
+            <td>{{ waiting.days_waiting }} d</td>
+            <td>{{ 'Past due' if waiting.days_left < 0 else waiting.days_left ~ ' d' }}</td>
+            <td>{% if waiting.band %}<span class="analytics-pill" data-tone="{{ waiting.band|lower }}">{{ waiting.band }} · {{ waiting.score_percent }}%</span>{% else %}—{% endif %}</td>
+            <td class="num">{{ order.total|peso }}</td>
+          {% else %}
+            <td>{{ order.created_at|localdt }}</td>
+            <td><span class="status status-{{ order.status|status_tone }}" data-laundry-status="{{ order.status }}">{{ order.status|status_label }}</span></td>
+            <td><span class="status status-{{ order.payment_status|payment_status_tone }}" data-payment-status="{{ order.payment_status }}">{{ order.payment_status|payment_status_label }}</span></td>
+            <td class="num">{{ (order.balance_due if balance_view else order.total)|peso }}</td>
+          {% endif %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<div class="empty"><strong>No matching records</strong>Try a different search or date range.</div>{% endif %}
+  {{ record_footer(pagination, 'dashboard.records', args, page_sizes) }}
+</section>
+{% endblock %}
+{% block page_scripts %}<script src="{{ url_for('dashboard.static', filename='js/records.js') }}" defer></script>{% endblock %}

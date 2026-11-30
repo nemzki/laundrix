@@ -1,0 +1,32 @@
+    <article class="dashboard-card dashboard-panel analytics-card" aria-labelledby="disposed-heading">
+      <div class="dashboard-panel-heading">
+        <div><h2 id="disposed-heading">Marked as disposed</h2><p class="analytics-sub">Recorded here only; the order's status on the Orders pages is unchanged.</p></div>
+        <span class="analytics-pill" data-tone="neutral">{{ report.disposals.total }} total</span>
+      </div>
+      {% if report.disposals.rows %}
+      <div class="analytics-scroll">
+        <table class="dashboard-table analytics-table">
+          <thead><tr><th>Order</th><th>Customer</th><th>Marked on</th><th class="analytics-num">Total</th><th>Action</th></tr></thead>
+          <tbody>
+            {% for row in report.disposals.rows %}
+            <tr>
+              <td><a class="dashboard-reference" href="{{ url_for('orders.detail', reference=row.reference) }}">{{ row.reference }}</a></td>
+              <td>{{ row.customer_name }}</td>
+              <td>{{ row.disposed_at|localdt('%b %d, %Y') }}</td>
+              <td class="analytics-num">{{ row.total|peso }}</td>
+              <td>
+                <form method="post" action="{{ url_for('analytics.undo_dispose', order_id=row.order_id) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  {% for name, value in period.items() %}<input type="hidden" data-dashboard-period name="{{ name }}" value="{{ value }}">{% endfor %}
+                  <button class="analytics-btn" type="submit">Undo</button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="analytics-empty">No orders are marked as disposed.</p>
+      {% endif %}
+    </article>
