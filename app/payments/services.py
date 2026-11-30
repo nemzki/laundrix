@@ -485,15 +485,18 @@ def orders_by_payment_status(status="outstanding"):
     return q.order_by(Order.created_at.desc(), Order.id.desc())
 
 
-def outstanding_summary():
+def outstanding_summary(start=None, end=None):
     """(count, total_balance) over tracked orders that still owe money."""
     net = _net_subquery()
     received = func.coalesce(net.c.net, 0)
-    row = db.session.execute(
+    query = (
         db.select(func.count(Order.id), func.coalesce(func.sum(Order.total - received), 0))
         .outerjoin(net, net.c.order_id == Order.id)
         .where(Order.payment_arrangement.is_not(None), received < Order.total)
-    ).one()
+    )
+    if start is not None and end is not None:
+        query = query.where(Order.created_at >= start, Order.created_at < end)
+    row = db.session.execute(query).one()
     return int(row[0] or 0), money(Decimal(str(row[1] or 0)))
 
 

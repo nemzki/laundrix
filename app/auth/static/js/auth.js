@@ -10,11 +10,43 @@
         if (!input) return;
         var show = input.type === "password";
         input.type = show ? "text" : "password";
-        btn.textContent = show ? "Hide" : "Show";
+        btn.querySelectorAll('[data-toggle-icon="show"]').forEach(function (icon) { icon.hidden = show; });
+        btn.querySelectorAll('[data-toggle-icon="hide"]').forEach(function (icon) { icon.hidden = !show; });
         btn.setAttribute("aria-label", show ? "Hide password" : "Show password");
         btn.setAttribute("aria-pressed", show ? "true" : "false");
       });
     });
+  }
+
+  // RESET PASSWORD: Reflect the password policy while the user types.
+  function initPasswordChecklist() {
+    var input = document.getElementById("password");
+    var checklist = document.querySelector("[data-password-checklist]");
+    if (!input || !checklist) return;
+
+    var count = checklist.querySelector("[data-password-count]");
+    var rules = {
+      length: function (value) { return Array.from(value).length >= 12; },
+      lowercase: function (value) { return /[a-z]/.test(value); },
+      uppercase: function (value) { return /[A-Z]/.test(value); },
+      digit: function (value) { return /\d/.test(value); },
+      symbol: function (value) { return /[^A-Za-z0-9]/.test(value); }
+    };
+
+    function update() {
+      var value = input.value;
+      var typeCount = 0;
+      Object.keys(rules).forEach(function (name) {
+        var met = rules[name](value);
+        var item = checklist.querySelector('[data-password-rule="' + name + '"]');
+        if (item) item.setAttribute("data-met", met ? "true" : "false");
+        if (name !== "length" && met) typeCount += 1;
+      });
+      if (count) count.textContent = typeCount + " of 4 types met";
+    }
+
+    input.addEventListener("input", update);
+    update();
   }
 
   // LOGIN: Show progress while signing in
@@ -70,6 +102,7 @@
   }
 
   initPasswordToggles();
+  initPasswordChecklist();
   initSubmitLoading();
   initGoogle();
 })();

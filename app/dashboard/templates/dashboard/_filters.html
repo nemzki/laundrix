@@ -2,7 +2,7 @@
 <section class="dashboard-filter" aria-label="Dashboard date filter">
   <nav class="dashboard-periods" aria-label="Date range presets">
     {% for days in periods %}
-      <a class="analytics-period" href="{{ url_for(request.endpoint, days=days, ui=request.args.get('ui')) }}"{% if period.days == days|string %} aria-current="page"{% endif %}>{{ 'Today' if days == 1 else 'Last ' ~ days ~ ' Days' }}</a>
+      <a class="analytics-period" href="{{ url_for(request.endpoint, days=days, ui=request.args.get('ui')) }}"{% if period.days == days|string %} aria-current="page"{% endif %}>{{ 'Today' if days == 1 else 'Overall' if days == 'overall' else 'Last ' ~ days ~ ' Days' }}</a>
     {% endfor %}
   </nav>
   <details{% if period.days == 'custom' or period_error %} open{% endif %}>

@@ -1,0 +1,36 @@
+/* Shared presentation for real data tables across the Laundrix app. */
+body.app table.lx-data-table th:not(.lx-data-cell--numeric),
+body.app table.lx-data-table td:not(.lx-data-cell--numeric) {
+  text-align: left;
+}
+
+body.app table.lx-data-table :is(th, td).lx-data-cell--numeric {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-overflow: clip;
+}
+
+body.app table.lx-data-table td.lx-data-cell--numeric {
+  overflow: visible;
+}
+
+body.app table.lx-data-table td.lx-data-cell--truncate {
+  max-width: 32ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body.app table.lx-data-table td.lx-data-cell--truncate :is(a, span, strong, small) {
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+
+body.app table.lx-data-table td.lx-data-cell--missing {
+  color: var(--lx-muted, #64748b);
+}
+
+@media (max-width: 767px) {
+  body.app table.lx-data-table td.lx-data-cell--truncate { max-width: 24ch; }
+}

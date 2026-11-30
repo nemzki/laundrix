@@ -1,4 +1,5 @@
 {% extends "core/base.html" %}
+{% from "core/_icons.html" import icon %}
 {% block title %}Administrator sign-in · Laundrix{% endblock %}
 {% block head %}
   <meta name="robots" content="noindex">
@@ -20,7 +21,12 @@
            maxlength="64" value="{{ request.form.get('username', '') }}">
 
     <label for="password">Password</label>
-    <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256">
+    <div class="lx-auth__password">
+      <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256">
+      <button class="lx-auth__toggle" type="button" data-password-toggle="password" aria-label="Show password" aria-pressed="false">
+        <span data-toggle-icon="show">{{ icon('eye',18) }}</span><span data-toggle-icon="hide">{{ icon('eye-off',18) }}</span>
+      </button>
+    </div>
 
     <button class="btn btn-primary btn-block" type="submit">Sign in</button>
   </form>
@@ -28,4 +34,8 @@
   <p class="staff-access"><a href="{{ url_for('auth.login') }}">Sign in with Google instead</a></p>
   <p class="fineprint">Access is limited to administrator accounts.</p>
 </main>
+{% endblock %}
+
+{% block scripts %}
+  <script src="{{ url_for('auth.static', filename='js/auth.js') }}" defer></script>
 {% endblock %}

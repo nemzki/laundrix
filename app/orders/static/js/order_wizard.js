@@ -84,7 +84,7 @@
 
   /* Display the requested wizard step and move keyboard focus to its heading when appropriate. */
   // WIZARD: Show the active wizard step
-  function show(n) {
+  function show(n, options) {
     quoteRevision += 1; clearTimeout(quoteTimer);
     step = n;
     var reviewing = n === TOTAL_STEPS;
@@ -107,7 +107,7 @@
     if (shown) {
       var heading = $('.wstep[data-step="' + n + '"] .wiz-heading');
       if (heading) { heading.setAttribute("tabindex", "-1"); heading.focus({ preventScroll: true }); }
-      root.scrollIntoView({ block: "start", behavior: "auto" });
+      if (!(options && options.preserveScroll)) root.scrollIntoView({ block: "start", behavior: "auto" });
     }
     shown = true;
     if (n === 3) queueDetailsQuote();
@@ -117,8 +117,64 @@
   function clearErrors() {
     var box = $("#step-alert");
     box.hidden = true; box.textContent = "";
-    $$("[data-error-for]").forEach(function (e) { e.hidden = true; e.textContent = ""; });
+    $$("[data-error-for]").forEach(function (e) {
+      e.hidden = true; e.textContent = "";
+      e.removeAttribute("role"); e.removeAttribute("tabindex");
+    });
     var d = $("#dupe-box"); if (d) d.hidden = true;
+  }
+
+  function errorGuidance(key, message) {
+    var text = String(message || "Please review this field and try again.");
+    if (key === "customer_contact" && /valid contact number/i.test(text)) {
+      return "Enter 7–15 digits. You may include +, spaces, hyphens, or parentheses (for example, 0917 123 4567).";
+    }
+    if (key === "customer_name") {
+      return /150 characters or fewer/i.test(text)
+        ? "Shorten the customer's name to 150 characters or fewer."
+        : "Enter a full name with at least 2 characters and no more than 150.";
+    }
+    if (key === "customer" && /select or register a customer/i.test(text)) {
+      return "Choose a customer from the search results, or switch to New Customer and enter their name and contact number.";
+    }
+    if (key === "customer" && /no longer exists/i.test(text)) {
+      return "Search again and select an existing customer, or enter them as a new customer.";
+    }
+    if (key === "notes" && /500 characters or fewer/i.test(text)) {
+      return "Shorten the special instructions to 500 characters or fewer.";
+    }
+    if (/^service:|^package:/.test(key) && /instructions must be/i.test(text)) {
+      return "Shorten the special instructions to 500 characters or fewer.";
+    }
+    if (/already included in the selected package/i.test(text)) {
+      return text + " Keep the package selected or remove it and choose the service separately.";
+    }
+    if (/selected (service|package|extra) is no longer available/i.test(text)) {
+      return "Remove the unavailable item and choose an active option from the catalog.";
+    }
+    var range = text.match(/^(.+?) must be between (.+?) and (.+?)\.$/i);
+    if (range) return "Enter " + range[1].replace(/:$/, "").toLowerCase() + " between " + range[2] + " and " + range[3] + ".";
+    var whole = text.match(/^(.+?) must be a whole number\.$/i);
+    if (whole) return "Enter a whole number for " + whole[1].replace(/:$/, "").toLowerCase() + ".";
+    var decimal = text.match(/^(.+?) can have at most (\d+) decimal places\.$/i);
+    if (decimal) return "Enter " + decimal[1].replace(/:$/, "").toLowerCase() + " with no more than " + decimal[2] + " decimal places.";
+    if (/^choose paid or customer-supplied for /i.test(text)) {
+      return text + " Select one of those options to include the extra.";
+    }
+    return text;
+  }
+
+  function focusFirstError(errors) {
+    var keys = Object.keys(errors || {});
+    for (var i = 0; i < keys.length; i += 1) {
+      var target = $('[data-error-for="' + keys[i] + '"]');
+      if (!target || target.hidden || target.closest(".wstep[hidden]")) continue;
+      target.tabIndex = -1;
+      target.setAttribute("role", "alert");
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "nearest", behavior: "auto" });
+      return;
+    }
   }
 
   /* Combine general validation messages in the wizard's alert area. */
@@ -145,8 +201,9 @@
             : (k.indexOf("customer") === 0 || k === "sms_consent") ? 1
             : k.indexOf("payment") === 0 ? 4
             : k === "submission_token" ? 5 : k === "items" || k === "extras" ? 2 : 3;
-      if (target) { target.textContent = errors[k].join(" "); target.hidden = false; }
-      else { general = general.concat(errors[k]); }
+      var messages = (Array.isArray(errors[k]) ? errors[k] : [errors[k]]).map(function (message) { return errorGuidance(k, message); });
+      if (target) { target.textContent = messages.join(" "); target.hidden = false; target.setAttribute("role", "alert"); }
+      else { general = general.concat(messages); }
       if (k === "_general") s = step;
       lowest = Math.min(lowest, s);
     });
@@ -177,6 +234,8 @@
   /* Update the summary beside the wizard with the current selections and estimate. */
   // ORDER: Refresh the order sidebar summary
   function renderSide() {
+    var selectionHint = $("#service-selection-hint");
+    if (selectionHint) selectionHint.hidden = selectedBoxes().length > 0;
     $("#side-customer").textContent = custMode === "existing" && customer ? customer.full_name : custMode === "new" ? ($("#new-name").value.trim() || "Not selected") : "Not selected";
     $("#side-contact").textContent = custMode === "existing" && customer ? customer.contact_number : custMode === "new" ? $("#new-contact").value.trim() : "";
     var list = $("#side-list"); list.textContent = "";
@@ -241,9 +300,16 @@
         }
         wrap.appendChild(l); wrap.appendChild(i);
         if (attrs.type === "number") {
-          var control = el("div", { "class": "detail-quantity" });
-          var minus = el("button", { type: "button", "aria-label": "Decrease " + cb.dataset.name + " " + label }, "−");
-          var plus = el("button", { type: "button", "aria-label": "Increase " + cb.dataset.name + " " + label }, "+");
+          var control = el("div", { "class": "detail-quantity", role: "group", "aria-label": label });
+          var minus = el("button", { type: "button", "class": "detail-quantity__button", "aria-label": "Decrease " + cb.dataset.name + " " + label, title: "Decrease" }, "\u2212");
+          var plus = el("button", { type: "button", "class": "detail-quantity__button", "aria-label": "Increase " + cb.dataset.name + " " + label, title: "Increase" }, "+");
+          i.classList.add("detail-quantity__input");
+          function syncStepper() {
+            var value = Number(i.value);
+            var validValue = i.value !== "" && isFinite(value);
+            minus.disabled = validValue && !!i.min && value <= Number(i.min);
+            plus.disabled = validValue && !!i.max && value >= Number(i.max);
+          }
           function change(direction) {
             if (!i.value || !isFinite(Number(i.value))) i.value = i.min || "1";
             else if (attrs.step === "0.01") {
@@ -262,6 +328,8 @@
           }
           minus.addEventListener("click", function () { change(-1); });
           plus.addEventListener("click", function () { change(1); });
+          i.addEventListener("input", syncStepper);
+          syncStepper();
           control.appendChild(minus); control.appendChild(i); control.appendChild(plus); wrap.appendChild(control);
         }
         if (hint) wrap.appendChild(el("p", { "class": "hint" }, hint));
@@ -442,7 +510,11 @@
     var q = $("#cust-search").value.trim(), list = $("#cust-results");
     clearErrors();
     list.textContent = "";
-    if (q.length < 2) return;
+    if (q.length < 2) {
+      list.appendChild(el("li", { "class": "results-empty" }, q.length ? "Type one more character to search, or choose New Customer to add a record." : "Search by name or contact number. Type at least 2 characters to see matches."));
+      return;
+    }
+    list.appendChild(el("li", { "class": "results-empty", "aria-live": "polite" }, "Searching customers…"));
     fetch(URLS.search + "?q=" + encodeURIComponent(q), { credentials: "same-origin", headers: { "Accept": "application/json" } })
       .then(function (r) { if (!r.ok) throw new Error("Lookup failed"); return r.json(); })
       .then(function (j) {
@@ -491,6 +563,18 @@
   function syncReviewConsent() {
     $("#rev-sms").textContent = $("#sms-consent").checked ? "Enabled" : "Not enabled";
   }
+
+  // REVIEW: Expand each order summary section on demand.
+  root.addEventListener("click", function (event) {
+    var toggle = event.target.closest("[data-review-toggle]");
+    if (!toggle || !root.contains(toggle)) return;
+    var content = document.getElementById(toggle.getAttribute("aria-controls"));
+    if (!content) return;
+    var expanded = toggle.getAttribute("aria-expanded") !== "true";
+    toggle.setAttribute("aria-expanded", expanded ? "true" : "false");
+    content.hidden = !expanded;
+    toggle.closest(".review-block").classList.toggle("is-collapsed", !expanded);
+  });
 
   function reviewLine(name, amount, details) {
     var row = el("li", { "class": "review-line" });
@@ -564,7 +648,11 @@
   function showQuoteErrors(result) {
     var errors = result.body.errors || { _general: ["The server could not validate this order."] };
     var lowest = applyErrors(errors);
-    if (lowest >= 1 && lowest <= TOTAL_STEPS && lowest !== step) { show(lowest); applyErrors(errors); }
+    if (lowest >= 1 && lowest <= TOTAL_STEPS && lowest !== step) {
+      show(lowest, { preserveScroll: true });
+      applyErrors(errors);
+    }
+    focusFirstError(errors);
     if (result.body.duplicates && result.body.duplicates.length) {
       showDuplicates(result.body.duplicates, (errors.customer_duplicate || [""])[0]);
     }
@@ -705,8 +793,9 @@
     Object.keys(errors || {}).forEach(function (name) {
       var value = errors[name];
       if (!Array.isArray(value)) value = [String(value)];
+      value = value.map(function (message) { return errorGuidance(name, message); });
       var target = $('[data-error-for="' + name + '"]');
-      if (target) { target.textContent = value.join(" "); target.hidden = false; }
+      if (target) { target.textContent = value.join(" "); target.hidden = false; target.setAttribute("role", "alert"); }
       else all = all.concat(value);
     });
     if (duplicates && duplicates.length) showDuplicates(duplicates, ((errors || {}).customer_duplicate || [""])[0]);
@@ -843,7 +932,7 @@
       return;
     }
     if (step === 2) {
-      if (!selectedBoxes().length) { clearErrors(); showAlert(["Select at least one service or package."]); return; }
+      if (!selectedBoxes().length) { clearErrors(); showAlert(["Choose at least one service or package above. Selected items are highlighted; included services are selected through their package."]); return; }
       buildDetails(); show(3); return;
     }
     if (step === 3) {
@@ -890,7 +979,10 @@
       // Submission failures remain on Review. Change/Edit actions retain data
       // and allow correction; always surface even hidden-field errors here.
       var messages = [];
-      Object.keys(errs).forEach(function (key) { messages = messages.concat(errs[key]); });
+      Object.keys(errs).forEach(function (key) {
+        var values = Array.isArray(errs[key]) ? errs[key] : [errs[key]];
+        messages = messages.concat(values.map(function (message) { return errorGuidance(key, message); }));
+      });
       showAlert(messages);
     });
   }

@@ -6,7 +6,7 @@ from decimal import Decimal
 from app.analytics.ml.system_data import shop_today
 from app.core.timeutil import local_day_bounds_utc, to_local
 from app.extensions import db
-from app.models import Order, OrderItem, OrderStatus, Payment, PaymentKind
+from app.models import Customer, Order, OrderItem, OrderStatus, Payment, PaymentKind
 from app.orders.services import status_counts
 
 PERIODS = (1, 7, 30, 90)
@@ -32,16 +32,27 @@ def reporting_period(args):
     today = shop_today()
     raw_days = args.get("days")
     raw_start, raw_end = args.get("start"), args.get("end")
-    if raw_days == "custom" or raw_start or raw_end:
+    if raw_days == "overall" and not raw_start and not raw_end:
+        starts = [
+            db.session.scalar(db.select(db.func.min(model.created_at)))
+            for model in (Order, Customer)
+        ]
+        starts.append(db.session.scalar(db.select(db.func.min(Payment.paid_at))))
+        dates = [to_local(value).date() for value in starts if value is not None]
+        start = min(dates) if dates else today
+        return start, today, {"days": "overall", "start": start.isoformat(), "end": today.isoformat()}
+    if raw_days in ("custom", "overall") or raw_start or raw_end:
         try:
             if not raw_start or not raw_end:
                 raise ValueError
             start = date.fromisoformat(raw_start)
             end = date.fromisoformat(raw_end)
-            if end > today or not 0 <= (end - start).days <= 365:
-                raise ValueError
             selected_days = (end - start).days + 1
-            if raw_days != "custom":
+            if end > today or selected_days < 1 or (raw_days != "overall" and selected_days > 366):
+                raise ValueError
+            if raw_days == "overall":
+                pass
+            elif raw_days != "custom":
                 try:
                     preset = int(raw_days)
                 except (TypeError, ValueError):
@@ -51,7 +62,7 @@ def reporting_period(args):
             period_bounds(start, end)
         except (ValueError, OverflowError):
             raise ValueError("Choose an ordered date range of up to 366 days ending today or earlier.") from None
-        days = "custom" if raw_days == "custom" else str(preset)
+        days = "overall" if raw_days == "overall" else "custom" if raw_days == "custom" else str(preset)
         return start, end, {"days": days, "start": start.isoformat(), "end": end.isoformat()}
     days = parse_period(raw_days)
     start = today - timedelta(days=days - 1)
@@ -87,11 +98,11 @@ def bucket_revenue(payment_rows, days, today):
     return buckets
 
 
-def get_chart_data(days, end=None, counts=None):
+def get_chart_data(days, end=None, counts=None, status_bounds=None):
     """Collect the data for the Analytics page charts over the last `days` days.
 
     Counts orders per day, revenue per day (payments minus reversals), the most-used services and
-    the current number of orders per status."""
+    current status distribution, optionally scoped to orders created in the selected window."""
     today = end or shop_today()
     start_utc, end_utc = period_bounds(today - timedelta(days=days - 1), today)
 
@@ -112,7 +123,9 @@ def get_chart_data(days, end=None, counts=None):
 
     orders = bucket_orders(created, days, today)
     revenue = bucket_revenue(payments, days, today)
-    counts = status_counts() if counts is None else counts
+    # The integrated dashboard reports the current statuses of orders created in its selected
+    # period. Standalone Analytics callers can omit status_bounds to retain the all-time view.
+    counts = status_counts(status_bounds) if status_bounds is not None else (status_counts() if counts is None else counts)
     label = lambda d: f"{d:%b} {d.day}"  # noqa: E731  (e.g. "Nov 5")
 
     order_total = sum(orders.values())

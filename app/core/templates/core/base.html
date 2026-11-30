@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="{{ url_for('core.static', filename='css/tailwind.css') }}">
   <link rel="stylesheet" href="{{ url_for('core.static', filename='css/base.css') }}">
   <link rel="stylesheet" href="{{ url_for('core.static', filename='css/components.css') }}">
+  <link rel="stylesheet" href="{{ url_for('core.static', filename='css/data-tables.css') }}">
   <link rel="stylesheet" href="{{ url_for('core.static', filename='css/toasts.css') }}">
   {% block head %}{% endblock %}
   {% if shared_theme %}<link rel="stylesheet" href="{{ url_for('core.static', filename='css/theme.css') }}">{% endif %}
@@ -19,6 +20,7 @@
   {% block body %}{% endblock %}
   {% block flashes %}{% include 'core/_toasts.html' %}{% endblock %}
   <script src="{{ url_for('core.static', filename='js/toasts.js') }}" defer></script>
+  <script src="{{ url_for('core.static', filename='js/data-tables.js') }}" defer></script>
   <!-- Page behavior loaded after the HTML or referenced by the markup above. --><script src="{{ url_for('core.static', filename='js/app.js') }}" defer></script>
   {% block scripts %}{% endblock %}
 </body>

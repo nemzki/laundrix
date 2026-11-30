@@ -1,7 +1,7 @@
 /** Present dashboard data as summary cards and operational views. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { LayoutDashboard, Plus, ClipboardList, Wallet, Users, Shirt, UserCog, Receipt, ChartNoAxesCombined, Settings,
-  LoaderCircle, PackageCheck, TriangleAlert, LogOut, MoreHorizontal } from 'lucide-react'
+  LoaderCircle, PackageCheck, TriangleAlert, LogOut, MoreHorizontal, TrendingUp, TrendingDown, Minus } from 'lucide-react'
 import { AppShell, AppHeader, type NavigationSection } from '@prototype/components/laundrix/app-shell'
 import { Card } from '@prototype/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@prototype/components/ui/table'
@@ -45,6 +45,12 @@ function RecentOrders({ data }: { data: DashboardData }) {
       <div className="dashboard-empty"><strong>{data.filter ? 'No orders in this period' : 'No orders yet'}</strong>{!data.filter && <p>Create the first order to see activity here.</p>}</div>}
   </Card>
 }
+function PopularServices({ data }: { data: DashboardData }) {
+  return <Card className="dashboard-card dashboard-panel" aria-label="Popular Services"><div className="dashboard-panel-heading"><h2>Popular Services</h2></div>
+    {data.popular.length ? <ul className="dashboard-popular">{data.popular.map(item => <li key={item.name}><span>{item.name}</span><span>{item.count}</span></li>)}</ul>
+      : <div className="dashboard-empty"><strong>No service data available</strong></div>}
+  </Card>
+}
 // NAVBAR: Render dashboard navigation, metrics, and activity
 export function Dashboard({ data: initial, onReady }: { data: DashboardData; onReady: () => void }) {
   const [data, setData] = useState(initial)
@@ -71,7 +77,8 @@ export function Dashboard({ data: initial, onReady }: { data: DashboardData; onR
       if (!controller.signal.aborted) {
         setData(updated)
         if (updated.filter) document.dispatchEvent(new CustomEvent('dashboard:period', { detail: {
-          charts: result.charts, filter: updated.filter, waiting: result.waiting, disposals: result.disposals,
+          charts: result.charts, filter: updated.filter, waiting: result.waiting,
+          waitingSummary: result.waiting_summary, disposals: result.disposals,
           metrics: Object.fromEntries(updated.metrics.map(metric => [metric.key, metric.value])),
         } }))
         if (updateUrl) {
@@ -137,6 +144,35 @@ export function Dashboard({ data: initial, onReady }: { data: DashboardData; onR
     items: section.items.map(item => ({ label: item.label, href: item.url,
       icon: icons[item.icon], active: item.active, roles: [data.role] })) }))
   const groups = [...new Set(data.metrics.map(metric => metric.group))]
+  const renderGroup = (group: string) => {
+    const groupMetrics = data.metrics.filter(metric => metric.group === group)
+    if (!groupMetrics.length) return null
+    const details = data.group_details?.[group]
+    const GroupIcon = details && icons[details.icon]
+    const groupClass = data.role === 'admin' ? `dashboard-group${group === 'Key Metrics' ? ' dashboard-group-key' : ' dashboard-group-supporting'}` : 'dashboard-group'
+    const metricsClass = `dashboard-metrics${data.role === 'admin' && group === 'Key Metrics' ? ' dashboard-metrics-priority' : ''}${group === 'Order Overview' ? ' dashboard-metrics-overview' : ''}`
+    return <section className={groupClass} key={group} aria-label={group}>
+      {details && GroupIcon ? <header className="dashboard-group-heading">
+        <span className="dashboard-group-icon" data-icon={details.icon}><GroupIcon size={18} aria-hidden={true} /></span>
+        <div><h2>{group}</h2>{details.description && <p>{details.description}</p>}</div>
+      </header> : <h2>{group}</h2>}
+      <div className={metricsClass}>
+        {groupMetrics.map(metric => {
+          const Icon = icons[metric.icon]
+          const TrendIcon = metric.trend?.direction === 'up' ? TrendingUp : metric.trend?.direction === 'down' ? TrendingDown : metric.trend?.direction === 'flat' ? Minus : null
+          const content = <><div><p className="dashboard-metric-label">{metric.label}</p><p className="dashboard-metric-value">{metric.value}</p>
+            {metric.trend && <div className="dashboard-metric-trend" data-tone={metric.trend.tone} title={metric.trend.detail || undefined}>
+              {TrendIcon && <TrendIcon size={14} aria-hidden={true} />}<span>{metric.trend.label}</span>
+              <span className="dashboard-metric-trend-caption">{metric.trend.caption}</span>
+            </div>}
+            {metric.scope && <p className="dashboard-metric-scope">{metric.scope}</p>}</div><span className="dashboard-metric-icon"><Icon size={18} aria-hidden={true} /></span></>
+          return metric.href
+            ? <a data-slot="card" className="dashboard-card dashboard-metric" key={metric.key} data-metric={metric.key} href={metric.href}>{content}</a>
+            : <Card className="dashboard-card dashboard-metric" key={metric.key} data-metric={metric.key}>{content}</Card>
+        })}
+      </div>
+    </section>
+  }
   return <TooltipProvider><AppShell role={data.role} sections={navigation} account={<Account data={data} />}
     brand={<a className="dashboard-brand" href={data.urls.home}><img src={data.urls.brand} alt="Laundrix" width={34} height={40} /><strong>Laundrix</strong></a>}
     header={<AppHeader section="Overview" title={data.title} />}>
@@ -146,26 +182,9 @@ export function Dashboard({ data: initial, onReady }: { data: DashboardData; onR
       </div>
       {data.filter && <DateFilter filter={data.filter} loading={loading} error={error} changePeriod={changePeriod} />}
       <div className="dashboard-data" aria-busy={loading || undefined}>
-      {groups.map(group => {
-        const details = data.group_details?.[group]
-        const GroupIcon = details && icons[details.icon]
-        return <section className="dashboard-group" key={group} aria-label={group}>
-        {details && GroupIcon ? <header className="dashboard-group-heading">
-          <span className="dashboard-group-icon" data-icon={details.icon}><GroupIcon size={18} aria-hidden={true} /></span>
-          <div><h2>{group}</h2>{details.description && <p>{details.description}</p>}</div>
-        </header> : <h2>{group}</h2>}
-        <div className={`dashboard-metrics${group === 'Order Overview' ? ' dashboard-metrics-overview' : ''}`}>
-          {data.metrics.filter(metric => metric.group === group).map(metric => {
-            const Icon = icons[metric.icon]
-            const content = <><div><p className="dashboard-metric-label">{metric.label}</p><p className="dashboard-metric-value">{metric.value}</p>
-              {metric.scope && <p className="dashboard-metric-scope">{metric.scope}</p>}</div><span className="dashboard-metric-icon"><Icon size={18} aria-hidden={true} /></span></>
-            return metric.href
-              ? <a data-slot="card" className="dashboard-card dashboard-metric" key={metric.key} data-metric={metric.key} href={metric.href}>{content}</a>
-              : <Card className="dashboard-card dashboard-metric" key={metric.key} data-metric={metric.key}>{content}</Card>
-          })}
-        </div>
-      </section>})}
+      {data.role === 'admin' ? <>{renderGroup('Key Metrics')}{renderGroup('Operational Status')}</> : groups.map(renderGroup)}
       <div className="dashboard-panels dashboard-panels-single"><RecentOrders data={data} /></div>
+      {data.role === 'staff' && <div className="dashboard-panels dashboard-panels-single"><PopularServices data={data} /></div>}
       {data.filter && <div data-dashboard-charts-target />}
       {data.filter && <div data-dashboard-analytics-target />}
       </div>

@@ -103,17 +103,22 @@
   top: 50%;
   right: 0.4rem;
   transform: translateY(-50%);
+  display:grid;
+  place-items:center;
+  width:36px;
+  height:36px;
   border: 0;
   background: transparent;
-  color: var(--lx-primary-hover);
-  font: inherit;
-  font-size: 0.82rem;
-  font-weight: 700;
-  padding: 0.35rem 0.55rem;
+  color: var(--lx-muted);
+  padding: 0;
   border-radius: 8px;
   cursor: pointer;
 }
-.lx-auth__toggle:hover { background: rgba(37, 99, 235, 0.08); }
+.lx-auth__toggle:hover { background: var(--lx-primary-soft); color: var(--lx-primary); }
+.lx-auth__toggle [data-toggle-icon="hide"] { display:none; }
+.lx-auth__toggle[aria-pressed="true"] [data-toggle-icon="show"] { display:none; }
+.lx-auth__toggle[aria-pressed="true"] [data-toggle-icon="hide"] { display:inline-flex; }
+.lx-auth__toggle .icon { display:block; width:18px; height:18px; }
 .lx-auth__toggle:focus-visible {
   outline: none;
   box-shadow: var(--lx-focus-ring);
@@ -380,6 +385,129 @@
   height: 100%;
   object-fit: cover;
   transform: scaleX(-1);
+}
+
+/* Full-page, low-clutter layout shared by Forgot Password and Reset Password. */
+.lx-auth__shell--recovery .lx-auth__brand {
+  top: 24px;
+  left: 32px;
+  transform: none;
+  white-space: nowrap;
+}
+.lx-auth__shell--recovery .lx-auth__brand .lx-logo--auth {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+}
+.lx-auth__shell--recovery .lx-auth__brand .lx-logo--auth .lx-logo__mark { height: 36px; width:auto; }
+.lx-auth__shell--recovery .lx-auth__brand .lx-logo__text { font-size:1.125rem; font-weight:600; color:var(--lx-navy); }
+.lx-auth__main--recovery {
+  min-height: 100dvh;
+  place-items: center;
+  padding: 120px 24px 40px;
+}
+.lx-auth__recovery-content {
+  width: min(100%, 420px);
+  text-align: center;
+}
+.lx-auth__recovery-content header { margin-bottom:24px; }
+.lx-auth__recovery-icon {
+  display:grid;
+  place-items:center;
+  width:56px;
+  height:56px;
+  margin:0 auto 18px;
+  border-radius:14px;
+  background:var(--lx-primary-soft);
+  color:var(--lx-primary);
+}
+.lx-auth__recovery-icon .icon { width:24px; height:24px; transform:rotate(180deg); }
+.lx-auth__recovery-content h1 { font-size: 1.5rem; line-height:1.25; font-weight:600; color:var(--lx-navy); }
+.lx-auth__recovery-content .lx-auth__lead { max-width: 400px; margin:8px auto 0; font-size:.875rem; color:var(--lx-muted); }
+.lx-auth__recovery-content .lx-auth__form {
+  display:grid;
+  width:100%;
+  gap:16px;
+}
+.lx-auth__recovery-content .lx-auth__hint { max-width: 100%; text-align: left; }
+.lx-auth__recovery-form .btn {
+  min-height:46px;
+  border-radius:12px;
+  padding:0.7rem 1rem;
+  font-size:.875rem;
+  font-weight:600;
+}
+.lx-auth__verify-button { display:flex; align-items:center; justify-content:center; gap:10px; }
+.lx-auth__google-mark { display:grid; place-items:center; width:30px; height:30px; flex:0 0 30px; border-radius:50%; background:#fff; }
+.lx-auth__google-mark svg { display:block; width:19px; height:19px; }
+.lx-auth__recovery-divider { margin:24px 0; font-size:.9rem; font-weight:400; }
+.lx-auth__return-button {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+  width:100%;
+  min-height:46px;
+  border:1px solid var(--lx-border);
+  border-radius:12px;
+  background:var(--lx-surface);
+  color:var(--lx-navy);
+  font-size:.875rem;
+  font-weight:500;
+  text-decoration:none;
+  transition:background-color .15s ease,border-color .15s ease,color .15s ease,box-shadow .15s ease;
+}
+.lx-auth__return-button:hover { background:var(--lx-surface); border-color:var(--lx-primary); color:var(--lx-primary-hover); }
+.lx-auth__return-button:focus-visible { outline:none; box-shadow:var(--lx-focus-ring); }
+.lx-auth__recovery-note {
+  display:flex;
+  align-items:flex-start;
+  gap:10px;
+  margin:20px 0 0;
+  padding:12px 14px;
+  border:1px solid var(--lx-border);
+  border-radius:8px;
+  background:var(--lx-primary-soft);
+  color:var(--lx-muted);
+  font-size:.8125rem;
+  line-height:1.5;
+  text-align:left;
+}
+.lx-auth__recovery-note .icon { flex:0 0 20px; margin-top:1px; }
+.lx-auth__recovery-form .field { text-align:left; }
+.lx-auth__recovery-form .lx-auth__hint { margin-top:8px; }
+.lx-auth__password-field { display:grid; gap:8px; }
+.lx-password-checks {
+  display:grid;
+  gap:10px;
+  margin-top:6px;
+  padding-top:14px;
+  border-top:1px solid var(--lx-border);
+  text-align:left;
+}
+.lx-password-checks__heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.lx-password-checks__heading h2 { margin:0; color:var(--lx-navy); font-size:.8125rem; line-height:1.4; font-weight:600; }
+.lx-password-checks__heading > span { flex:none; color:var(--lx-muted); font-size:.75rem; }
+.lx-password-checks ul { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px 12px; margin:0; padding:0; list-style:none; }
+.lx-password-checks li { display:flex; align-items:center; gap:8px; min-width:0; color:var(--lx-muted); font-size:.75rem; line-height:1.35; }
+.lx-password-checks__mark { display:grid; place-items:center; width:17px; height:17px; flex:0 0 17px; border:1.5px solid var(--lx-border); border-radius:50%; color:transparent; }
+.lx-password-checks__mark .icon { display:block; width:12px; height:12px; }
+.lx-password-checks li[data-met="true"] { color:var(--lx-success); }
+.lx-password-checks li[data-met="true"] .lx-password-checks__mark { border-color:var(--lx-success); background:var(--lx-success); color:#fff; }
+.lx-password-checks__note { margin:0; color:var(--lx-muted); font-size:.75rem; line-height:1.4; }
+.lx-auth__recovery-content > .lx-auth__return-button { margin-top:24px; }
+@media (max-width: 520px) {
+  .lx-auth__shell--recovery .lx-auth__brand { top:18px; left:20px; }
+  .lx-auth__shell--recovery .lx-auth__brand .lx-logo--auth .lx-logo__mark { height:32px; }
+  .lx-auth__shell--recovery .lx-auth__brand .lx-logo__text { font-size:1rem; }
+  .lx-auth__main--recovery { padding:88px 20px 28px; }
+  .lx-auth__recovery-content h1 { font-size:1.375rem; }
+  .lx-auth__recovery-content .lx-auth__lead { font-size:.8125rem; }
+  .lx-auth__recovery-icon { width:50px; height:50px; margin-bottom:16px; border-radius:12px; }
+  .lx-auth__recovery-note { gap:8px; padding:11px 12px; font-size:.78rem; }
+  .lx-password-checks { padding:12px; }
+  .lx-password-checks ul { grid-template-columns:1fr; gap:8px; }
 }
 
 .lx-auth__camera-message {

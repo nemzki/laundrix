@@ -423,10 +423,13 @@ def order_query(term=None, status=None, payment=None):
     return q.order_by(None).order_by(Order.created_at.desc(), Order.id.desc())
 
 
-def status_counts():
-    """Count orders per status (every status is included, even if the count is 0)."""
+def status_counts(bounds=None):
+    """Count orders per status, optionally limited to a UTC creation-time interval."""
+    stmt = db.select(Order.status, func.count(Order.id)).group_by(Order.status)
+    if bounds:
+        stmt = stmt.where(Order.created_at >= bounds[0], Order.created_at < bounds[1])
     rows = db.session.execute(
-        db.select(Order.status, func.count(Order.id)).group_by(Order.status)
+        stmt
     ).all()
     counts = {s: 0 for s in OrderStatus.FLOW}
     counts.update({s: n for s, n in rows})

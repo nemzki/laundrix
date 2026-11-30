@@ -6,7 +6,7 @@ import type { DashboardData } from './data'
 
 type Filter = NonNullable<DashboardData['filter']>
 type ChangePeriod = (params: URLSearchParams) => void
-const presets = [['1', 'Today'], ['7', 'Last 7 Days'], ['30', 'Last 30 Days'], ['90', 'Last 90 Days']]
+const presets = [['1', 'Today'], ['7', 'Last 7 Days'], ['30', 'Last 30 Days'], ['90', 'Last 90 Days'], ['overall', 'Overall']]
 
 export function DateFilter({ filter, loading, error, changePeriod }: {
   filter: Filter; loading: boolean; error: string | null; changePeriod: ChangePeriod
@@ -14,29 +14,37 @@ export function DateFilter({ filter, loading, error, changePeriod }: {
   const [customOpen, setCustomOpen] = useState(false)
   const [start, setStart] = useState(filter.start)
   const [end, setEnd] = useState(filter.end)
+  const [selected, setSelected] = useState<string>(filter.params.days)
 
   useEffect(() => {
     setStart(filter.start)
     setEnd(filter.end)
+    setSelected(filter.params.days)
   }, [filter.params.days, filter.start, filter.end])
+
+  useEffect(() => {
+    if (error) setSelected(filter.params.days)
+  }, [error, filter.params.days])
 
   function selectPreset(days = '1') {
     setCustomOpen(false)
+    setSelected(days)
     changePeriod(new URLSearchParams(days ? { days } : {}))
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    setSelected('custom')
     changePeriod(new URLSearchParams({ days: 'custom', start, end }))
   }
 
   return <section className="dashboard-filter" aria-label="Dashboard date filter">
     <div className="dashboard-periods" role="group" aria-label="Date range presets">
       {presets.map(([days, label]) => <button className="analytics-period" type="button" key={days}
-        aria-pressed={filter.params.days === days} onClick={() => selectPreset(days)}>{label}</button>)}
+        aria-pressed={selected === days} onClick={() => selectPreset(days)}>{label}</button>)}
     </div>
     <Popover open={customOpen} onOpenChange={setCustomOpen}>
-      <PopoverTrigger type="button" className="analytics-period dashboard-filter-action" aria-pressed={filter.params.days === 'custom'}>
+      <PopoverTrigger type="button" className="analytics-period dashboard-filter-action" aria-pressed={selected === 'custom'}>
         <CalendarDays size={16} aria-hidden="true" />Custom Date Range
       </PopoverTrigger>
       <PopoverContent container={dashboardPortal()} align="start" sideOffset={8} aria-label="Custom Date Range">
@@ -51,7 +59,7 @@ export function DateFilter({ filter, loading, error, changePeriod }: {
     <p className="dashboard-filter-context" role="status">
       {loading ? 'Updating dashboard…' : `${filter.start} – ${filter.end} · Philippine time`}
     </p>
-    {filter.params.days !== '1' && <button className="analytics-period dashboard-filter-action" type="button" onClick={() => selectPreset('1')}>
+    {selected !== '1' && <button className="analytics-period dashboard-filter-action" type="button" onClick={() => selectPreset('1')}>
       <RotateCcw size={16} aria-hidden="true" />Reset
     </button>}
     {!customOpen && (error || filter.error) && <p className="analytics-notice" data-tone="warn" role="alert">{error || filter.error}</p>}

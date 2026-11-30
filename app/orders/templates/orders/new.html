@@ -13,7 +13,6 @@
 {% block page_subtitle %}Prices come from the official catalog and are calculated by the server.{% endblock %}
 
 {% block content %}
-{% set has_catalog = services or package_groups or addons %}
 {% set step_names = ['Customer', 'Services', 'Details', 'Payment', 'Review'] %}
 {% set step_descriptions = ['Select or add', 'Choose services', 'Quantities & notes', 'Payment Arrangement', 'Confirm Order'] %}
 <div id="wizard" class="wizard"
@@ -58,7 +57,7 @@
             <label for="cust-search">Search by Name or Contact Number</label>
             <input class="input" id="cust-search" type="search" autocomplete="off" placeholder="Type at least 2 characters">
           </div>
-          <ul class="results" id="cust-results"></ul>
+          <ul class="results" id="cust-results"><li class="results-empty">Search by customer name or contact number. Type at least 2 characters to see matches.</li></ul>
           <div class="alert alert-info" id="cust-picked" hidden></div>
         </div>
 
@@ -79,12 +78,14 @@
         </div>
         <p class="field-error" data-error-for="customer" hidden></p>
         <div class="field consent-box">
-          <label class="check" for="sms-consent">
-            <input type="checkbox" id="sms-consent" name="sms_consent" autocomplete="off" aria-describedby="sms-consent-help">
-            <span>I agree to receive an SMS notification when this laundry order is ready for pickup.</span>
-          </label>
-          <p class="hint" id="sms-consent-help">Optional and recorded for this order only. A notification may be sent to the contact number saved on the order when the laundry is ready for pickup.</p>
-          <p class="hint">SMS eligibility is checked by the system using the order's saved contact number and SMS configuration.</p>
+          <div class="consent-main">
+            <input type="checkbox" id="sms-consent" name="sms_consent" autocomplete="off" aria-describedby="sms-consent-help sms-eligibility-note">
+            <div class="consent-copy">
+              <label for="sms-consent">I agree to receive an SMS notification when this laundry order is ready for pickup.</label>
+              <p class="hint" id="sms-consent-help">Optional and recorded for this order only. A notification may be sent to the contact number saved on the order when the laundry is ready for pickup.</p>
+              <p class="hint" id="sms-eligibility-note">SMS eligibility is checked by the system using the order's saved contact number and SMS configuration.</p>
+            </div>
+          </div>
           <p class="field-error" data-error-for="sms_consent" hidden></p>
         </div>
         <div class="alert alert-warn" id="dupe-box" hidden>
@@ -99,8 +100,10 @@
       <section class="wstep" data-step="2" data-step-title="Services" hidden>
         <h2 class="wiz-heading">Select Services</h2>
         <p class="muted wiz-lead">Choose one or more. A Wash, Dry &amp; Fold package already includes the services listed on its card.</p>
-        {% if not has_catalog %}
-          <div class="empty"><strong>The catalog is empty</strong>Ask an Admin to add services (Services &amp; Pricing).</div>
+        {% if not services and not package_groups %}
+          <div class="empty"><strong>No services or packages are available yet.</strong><span>Ask an Admin to add them in Services &amp; Pricing. Once configured, you can select them here to build an order.</span></div>
+        {% else %}
+          <div class="empty service-selection-empty" id="service-selection-hint"><strong>Nothing selected yet</strong><span>Choose a service or package above. Packages include the services listed on their cards.</span></div>
         {% endif %}
 
         {% if services %}
@@ -200,7 +203,7 @@
       {# WIZARD: JavaScript fills in the selected service details -#}
       <section class="wstep" data-step="3" data-step-title="Details" hidden>
         <h2 class="wiz-heading">Service Details</h2>
-        <p class="muted wiz-lead">Enter how many loads, kilos, or pieces for each service.</p>
+        <p class="muted wiz-lead">Set the weight, pieces, loads, or package count for each selected item.</p>
         <div id="details-list"></div>
         <div class="field order-instructions">
           <label for="order-notes">Special Instructions (Optional)</label>
@@ -322,37 +325,45 @@
         <h2 class="wiz-heading">Review Order</h2>
         <p class="review-lead">Confirm the details before saving.</p>
         <div class="review-grid">
-          <section class="review-block" aria-labelledby="review-customer-heading">
-            <div class="review-section-head"><h3 id="review-customer-heading">{{ lucide('user', 16) }} Customer</h3><button class="review-edit" type="button" data-review-step="1" aria-label="Change customer">Change</button></div>
-            <p class="review-customer-name" id="rev-customer"></p>
-            <dl class="review-pairs">
-              <dt>Contact</dt><dd id="rev-contact"></dd>
-              <dt>SMS notification</dt><dd id="rev-sms">Not enabled</dd>
-            </dl>
-          </section>
-          <section class="review-block" aria-labelledby="review-details-heading">
-            <div class="review-section-head"><h3 id="review-details-heading">{{ icon('orders', 16) }} Order Details</h3><button class="review-edit" type="button" data-review-step="3" aria-label="Edit Details">Edit</button></div>
-            <h4 class="review-instructions-heading">Special Instructions</h4><p id="rev-notes"></p>
-            <ul class="review-instructions" id="rev-item-notes" aria-label="Item instructions" hidden></ul>
-          </section>
-          <section class="review-block review-block-wide" aria-labelledby="review-services-heading">
-            <div class="review-section-head"><h3 id="review-services-heading">Services &amp; Extras</h3><button class="review-edit" type="button" data-review-step="2" aria-label="Edit services">Edit</button></div>
-            <table class="review-items" aria-labelledby="review-services-heading">
-              <thead><tr><th scope="col">Item</th><th scope="col">Qty / Weight</th><th scope="col">Unit Price</th><th scope="col">Amount</th></tr></thead>
-              <tbody id="rev-lines"></tbody>
-            </table>
-            <p class="review-subtotal" id="rev-subtotal-row" hidden>Subtotal <strong id="rev-subtotal"></strong></p>
-          </section>
-          <section class="review-block review-block-wide" aria-labelledby="review-payment-heading">
-            <div class="review-section-head"><h3 id="review-payment-heading">Payment Summary</h3><button class="review-edit" type="button" data-review-step="4" aria-label="Edit payment">Edit</button></div>
-            <div id="rev-payment">
-              <dl class="review-payment-facts" id="rev-payment-summary">
-                <div><dt>{{ icon('orders', 14) }} Arrangement</dt><dd id="rev-arrangement"></dd></div>
-                <div><dt>{{ icon('wallet', 14) }} Amount Received</dt><dd id="rev-received"></dd></div>
-                <div><dt>{{ lucide('info', 14) }} Remaining Balance</dt><dd id="rev-balance"></dd></div>
-                <div><dt>{{ lucide('circle-check', 14) }} Payment Status</dt><dd><span class="status" id="rev-payment-status"></span></dd></div>
+          <section class="review-block is-collapsed" aria-labelledby="review-customer-heading">
+            <div class="review-section-head"><h3 id="review-customer-heading"><button class="review-section-toggle" type="button" data-review-toggle aria-expanded="false" aria-controls="review-customer-content">{{ lucide('user', 16) }}<span>Customer</span><span class="review-section-chevron">{{ lucide('chevron-down', 16) }}</span></button></h3><button class="review-edit" type="button" data-review-step="1" aria-label="Change customer">Change</button></div>
+            <div class="review-section-content" id="review-customer-content" hidden>
+              <p class="review-customer-name" id="rev-customer"></p>
+              <dl class="review-pairs">
+                <dt>Contact</dt><dd id="rev-contact"></dd>
+                <dt>SMS notification</dt><dd id="rev-sms">Not enabled</dd>
               </dl>
-              <ul class="review-list" id="rev-payment-entries" aria-label="Payment entries" hidden></ul>
+            </div>
+          </section>
+          <section class="review-block is-collapsed" aria-labelledby="review-details-heading">
+            <div class="review-section-head"><h3 id="review-details-heading"><button class="review-section-toggle" type="button" data-review-toggle aria-expanded="false" aria-controls="review-details-content">{{ icon('orders', 16) }}<span>Order Details</span><span class="review-section-chevron">{{ lucide('chevron-down', 16) }}</span></button></h3><button class="review-edit" type="button" data-review-step="3" aria-label="Edit Details">Edit</button></div>
+            <div class="review-section-content" id="review-details-content" hidden>
+              <h4 class="review-instructions-heading">Special Instructions</h4><p id="rev-notes"></p>
+              <ul class="review-instructions" id="rev-item-notes" aria-label="Item instructions" hidden></ul>
+            </div>
+          </section>
+          <section class="review-block review-block-wide is-collapsed" aria-labelledby="review-services-heading">
+            <div class="review-section-head"><h3 id="review-services-heading"><button class="review-section-toggle" type="button" data-review-toggle aria-expanded="false" aria-controls="review-services-content">{{ icon('package', 16) }}<span>Services &amp; Extras</span><span class="review-section-chevron">{{ lucide('chevron-down', 16) }}</span></button></h3><button class="review-edit" type="button" data-review-step="2" aria-label="Edit services">Edit</button></div>
+            <div class="review-section-content" id="review-services-content" hidden>
+              <table class="review-items" aria-labelledby="review-services-heading">
+                <thead><tr><th scope="col">Item</th><th scope="col">Qty / Weight</th><th scope="col">Unit Price</th><th scope="col">Amount</th></tr></thead>
+                <tbody id="rev-lines"></tbody>
+              </table>
+              <p class="review-subtotal" id="rev-subtotal-row" hidden>Subtotal <strong id="rev-subtotal"></strong></p>
+            </div>
+          </section>
+          <section class="review-block review-block-wide is-collapsed" aria-labelledby="review-payment-heading">
+            <div class="review-section-head"><h3 id="review-payment-heading"><button class="review-section-toggle" type="button" data-review-toggle aria-expanded="false" aria-controls="review-payment-content">{{ icon('wallet', 16) }}<span>Payment Summary</span><span class="review-section-chevron">{{ lucide('chevron-down', 16) }}</span></button></h3><button class="review-edit" type="button" data-review-step="4" aria-label="Edit payment">Edit</button></div>
+            <div class="review-section-content" id="review-payment-content" hidden>
+              <div id="rev-payment">
+                <dl class="review-payment-facts" id="rev-payment-summary">
+                  <div><dt>{{ icon('orders', 14) }} Arrangement</dt><dd id="rev-arrangement"></dd></div>
+                  <div><dt>{{ icon('wallet', 14) }} Amount Received</dt><dd id="rev-received"></dd></div>
+                  <div><dt>{{ lucide('info', 14) }} Remaining Balance</dt><dd id="rev-balance"></dd></div>
+                  <div><dt>{{ lucide('circle-check', 14) }} Payment Status</dt><dd><span class="status" id="rev-payment-status"></span></dd></div>
+                </dl>
+                <ul class="review-list" id="rev-payment-entries" aria-label="Payment entries" hidden></ul>
+              </div>
             </div>
           </section>
         </div>

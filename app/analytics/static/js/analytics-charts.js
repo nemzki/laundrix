@@ -11,8 +11,6 @@
 
   var root = document.getElementById("dashboard-charts-slot");
   if (!root) { return; }
-  // Remove the retired KPI row if a browser restores markup cached from an earlier page load.
-  root.querySelectorAll(".analytics-kpis").forEach(function (row) { row.remove(); });
   var period = JSON.parse(root.dataset.period);
   var chartSnapshot = JSON.stringify(data);
   var periodSnapshot = JSON.stringify(period);
@@ -28,7 +26,7 @@
 
   function palette() {
     return {
-      primary: css("--primary", "#2563eb"),
+      primary: css("--lx-primary", css("--primary", "#3478F6")),
       text: css("--muted-foreground", "#64748b"),
       grid: css("--border", "#e2e8f0")
     };
@@ -61,6 +59,29 @@
     var params = new URLSearchParams(filters);
     Object.entries(period).forEach(function (entry) { params.set("dashboard_" + entry[0], entry[1]); });
     return root.dataset.recordsUrl + "/" + metric + "?" + params.toString();
+  }
+
+  function refreshKpis(charts, waitingSummary) {
+    var summary = charts && charts.summary;
+    if (!summary) { return; }
+    root.querySelectorAll("[data-analytics-value]").forEach(function (node) {
+      var key = node.dataset.analyticsValue;
+      if (key === "period_orders") { node.textContent = String(summary.orders); }
+      else if (key === "revenue") { node.textContent = peso(summary.revenue); }
+      else if (key === "avg_order") { node.textContent = summary.avg_order == null ? "\u2014" : peso(summary.avg_order); }
+      else if (key === "waiting" && waitingSummary) { node.textContent = String(waitingSummary.count); }
+    });
+    var label = root.querySelector("[data-analytics-orders-label]");
+    if (label) {
+      var days = period.days;
+      label.textContent = days === "custom" ? "Orders \u00b7 selected period" : days === "overall" ? "Orders \u00b7 overall" : days === "1" ? "Orders \u00b7 today" : "Orders \u00b7 last " + days + " days";
+    }
+    root.querySelectorAll("[data-analytics-kpi]").forEach(function (card) {
+      var metric = card.dataset.analyticsKpi;
+      if (metric === "orders") { card.href = recordUrl("orders", period); }
+      else if (metric === "revenue") { card.href = recordUrl("revenue", period); }
+      else if (metric === "waiting") { card.href = recordUrl("waiting", period); }
+    });
   }
 
   function enableDrilldown(options, destination) {
@@ -99,7 +120,7 @@
       link.href = recordUrl(link.dataset.chartPeriodLink, period);
     });
     root.querySelectorAll("[data-chart-status-link]").forEach(function (link, index) {
-      link.href = recordUrl("status", Object.assign({}, period, { status: link.dataset.chartStatusLink }));
+      link.href = recordUrl("status", Object.assign({}, period, { status: link.dataset.chartStatusLink, created_scope: "period" }));
       link.textContent = data.status.labels[index] + " (" + data.status.values[index] + ")";
     });
 
@@ -175,13 +196,14 @@
     });
     refreshTable("dashboard-waiting", event.detail.waiting);
     refreshTable("dashboard-disposals", event.detail.disposals);
+    period = event.detail.filter.params;
+    refreshKpis(event.detail.charts, event.detail.waitingSummary);
     var nextCharts = JSON.stringify(event.detail.charts);
     var nextPeriod = JSON.stringify(event.detail.filter.params);
     if (chartSnapshot === nextCharts && periodSnapshot === nextPeriod) { return; }
     chartSnapshot = nextCharts;
     periodSnapshot = nextPeriod;
     data = event.detail.charts;
-    period = event.detail.filter.params;
     document.querySelectorAll("#laundrix-analytics form:has([data-dashboard-period])").forEach(function (form) {
       form.querySelectorAll("[data-dashboard-period]").forEach(function (input) { input.remove(); });
       Object.entries(period).forEach(function (entry) {

@@ -1,5 +1,6 @@
 {% extends "core/app_shell.html" %}
 {% from "core/_icons.html" import icon %}
+{% from "core/_lucide.html" import lucide %}
 {% from "dashboard/_metric_icon.html" import metric_icon %}
 {% block title %}{{ dashboard_title }} · Laundrix{% endblock %}
 {% block page_head %}
@@ -15,17 +16,18 @@
 {% block page_actions %}<a class="btn btn-primary" href="{{ url_for('orders.new_order') }}">{{ icon('plus', 16) }}<span>New Order</span></a>{% endblock %}
 
 {% macro render_metrics(group, metrics, tones, details=none) %}
-  <div class="lx-dash__group">
+  <div class="lx-dash__group{% if group == 'Key Metrics' %} lx-dash__group--key{% elif group == 'Operational Status' or group == 'Daily Operations' %} lx-dash__group--operations{% else %} lx-dash__group--supporting{% endif %}">
     {% if details %}
     <header class="dashboard-group-heading"><span class="dashboard-group-icon" data-icon="{{ details.icon }}">{{ metric_icon(details.icon) }}</span><div><h2>{{ group }}</h2>{% if details.description %}<p>{{ details.description }}</p>{% endif %}</div></header>
     {% else %}<h2 class="lx-dash__group-title">{{ group }}</h2>{% endif %}
-    <div class="lx-dash__kpi-grid lx-dash__kpi-grid--3">
+    <div class="lx-dash__kpi-grid{% if group == 'Key Metrics' %} lx-dash__kpi-grid--4{% elif group in ['Financial Overview','Daily Operations'] %} lx-dash__kpi-grid--2{% else %} lx-dash__kpi-grid--3{% endif %}">
       {% for metric in metrics %}
         {% set tag = 'a' if metric.href else 'article' %}
         <{{ tag }}{% if metric.href %} href="{{ metric.href }}"{% endif %}{% if admin_area %} data-metric="{{ metric.key }}"{% endif %} class="lx-dash__kpi lx-dash__kpi--{{ tones.get(metric.key, 'primary') }}">
           <div class="lx-dash__kpi-copy">
             <p class="lx-dash__kpi-label">{{ metric.label }}</p>
             <p class="lx-dash__kpi-value">{{ metric.value }}</p>
+            {% if metric.trend %}<div class="dashboard-metric-trend" data-tone="{{ metric.trend.tone }}" title="{{ metric.trend.detail }}">{% if metric.trend.direction in ['up','down','flat'] %}{{ lucide('trending-up' if metric.trend.direction == 'up' else 'trending-down' if metric.trend.direction == 'down' else 'minus', 14) }}{% endif %}<span>{{ metric.trend.label }}</span>{% if metric.trend.caption %}<span class="dashboard-metric-trend-caption">{{ metric.trend.caption }}</span>{% endif %}</div>{% endif %}
             {% if metric.scope %}<p class="dashboard-metric-scope">{{ metric.scope }}</p>{% endif %}
           </div>
           <span class="lx-dash__kpi-icon" aria-hidden="true">{{ metric_icon(metric.icon) }}</span>
@@ -35,25 +37,12 @@
   </div>
 {% endmacro %}
 
-{% block content %}
-
-<section class="lx-dash{% if admin_area %} lx-dash--admin{% endif %}" aria-label="{{ dashboard_title }}">
-{% from "dashboard/_data.html" import dashboard_data with context %}
-{% if admin_area %}{% include 'dashboard/_filters.html' %}{% endif %}
-{% set tones = {'processing': 'progress', 'ready': 'ready', 'awaiting_receipt': 'warn', 'owing_count': 'money', 'owing_total': 'money', 'revenue': 'money'} %}
-{% if admin_area %}
-  {% for group in ['Order Overview', 'Operational Status', 'Financial Overview'] %}
-    {{ render_metrics(group, dashboard_data.metrics|selectattr('group', 'equalto', group), tones, dashboard_data.group_details[group]) }}
-  {% endfor %}
-{% else %}
-  {{ render_metrics('Daily Operations', dashboard_data.metrics, tones, dashboard_data.group_details['Daily Operations']) }}
-{% endif %}
-
-  <div class="lx-dash__panels lx-dash__panels--single">
-    <section class="lx-dash__panel lx-dash__recent">
+{% macro render_recent_orders(stats, is_admin) %}
+  <div class="lx-dash__panels lx-dash__panels--single lx-dash__panels--activity">
+    <section class="lx-dash__panel lx-dash__recent lx-dash__recent--priority">
       <div class="card-head">
-        <h2>Recent orders</h2>
-        <a href="{{ url_for('orders.index') }}">View all</a>
+        <h2>Recent Orders</h2>
+        <a href="{{ url_for('orders.index') }}">View All</a>
       </div>
       {% if stats.recent %}
       <div class="table-wrap"><table class="table">
@@ -68,11 +57,29 @@
         {% endfor %}</tbody>
       </table></div>
       {% else %}
-        <div class="lx-dash__empty"><strong>No orders yet</strong>Create the first order to see activity here.</div>
+        <div class="lx-dash__empty"><strong>{{ 'No orders in this period' if is_admin else 'No orders yet' }}</strong>{% if not is_admin %}Create the first order to see activity here.{% endif %}</div>
       {% endif %}
     </section>
 
   </div>
+{% endmacro %}
+
+{% block content %}
+
+<section class="lx-dash{% if admin_area %} lx-dash--admin{% endif %}" aria-label="{{ dashboard_title }}">
+{% from "dashboard/_data.html" import dashboard_data with context %}
+{% if admin_area %}{% include 'dashboard/_filters.html' %}{% endif %}
+{% set tones = {'processing': 'progress', 'ready': 'ready', 'awaiting_receipt': 'warn', 'owing_count': 'money', 'owing_total': 'money', 'revenue': 'money'} %}
+{% if admin_area %}
+  {{ render_metrics('Key Metrics', dashboard_data.metrics|selectattr('group', 'equalto', 'Key Metrics'), tones, dashboard_data.group_details['Key Metrics']) }}
+  {{ render_metrics('Operational Status', dashboard_data.metrics|selectattr('group', 'equalto', 'Operational Status'), tones, dashboard_data.group_details['Operational Status']) }}
+  {{ render_recent_orders(stats, true) }}
+{% else %}
+  {{ render_metrics('Key Metrics', dashboard_data.metrics|selectattr('group', 'equalto', 'Key Metrics'), tones, dashboard_data.group_details['Key Metrics']) }}
+  {{ render_metrics('Daily Operations', dashboard_data.metrics|selectattr('group', 'equalto', 'Daily Operations'), tones, dashboard_data.group_details['Daily Operations']) }}
+  {{ render_recent_orders(stats, false) }}
+  <div class="lx-dash__panels lx-dash__panels--single"><section class="lx-dash__panel"><div class="card-head"><h2>Popular Services</h2></div>{% if dashboard_data.popular %}<ul class="dashboard-popular">{% for item in dashboard_data.popular %}<li><span>{{ item.name }}</span><span>{{ item.count }}</span></li>{% endfor %}</ul>{% else %}<div class="lx-dash__empty"><strong>No service data available</strong></div>{% endif %}</section></div>
+{% endif %}
   {% if admin_area %}{% include 'analytics/_charts.html' %}{% endif %}
 {% if admin_area %}{% include 'analytics/_dashboard_sections.html' %}{% endif %}
 </section>

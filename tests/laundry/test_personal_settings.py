@@ -1,9 +1,10 @@
 """Personal Settings shows only current-user fields and reuses existing verification rules."""
 import pytest
+from werkzeug.security import check_password_hash, generate_password_hash
 from app.extensions import db
 from app.identity import services
 from app.identity.statuses import STATUS_COPY
-from app.models import AccountStatus, IdentityVerification
+from app.models import AccountStatus, IdentityVerification, StaffCredential
 
 
 @pytest.mark.parametrize('role', ['admin', 'staff'])
@@ -21,7 +22,7 @@ def test_current_user_profile_and_no_sensitive_fields(request, role):
     assert 'data-theme-preferences' in html
     for forbidden in ('password_hash', 'google_sub', 'staff_id_hash', 'enroll_token_hash', 'Change Password'):
         assert forbidden not in html
-    assert 'name="full_name"' in html and 'name="role"' not in html
+    assert 'name="full_name"' in html and 'name="username"' in html and 'name="role"' not in html
     assert client.post('/settings').status_code == 405
     assert client.get('/settings/999').status_code == 404
 
@@ -63,6 +64,32 @@ def test_unauthenticated_uses_existing_login(anon_client):
     response = anon_client.get('/settings')
     assert response.status_code == 302
     assert '/auth/login' in response.headers['Location']
+
+
+@pytest.mark.parametrize('role', ['admin', 'staff'])
+def test_current_user_can_update_own_password(request, role):
+    client = request.getfixturevalue(f'{role}_client')
+    user = request.getfixturevalue(role)
+    current = 'Current-Secure-Pass-42!'
+    updated = 'Updated-Secure-Pass-73!'
+    if role == 'admin':
+        user.username = 'owner_admin'
+        user.password_hash = generate_password_hash(current)
+    else:
+        db.session.add(StaffCredential(user_id=user.id, password_hash=generate_password_hash(current)))
+    db.session.commit()
+
+    response = client.post('/settings/password', data={
+        'csrf_token': 'test-csrf-token',
+        'current_password': current,
+        'new_password': updated,
+        'confirm_password': updated,
+    })
+    assert response.status_code == 303
+    db.session.refresh(user)
+    credential = user if role == 'admin' else user.staff_credential
+    assert check_password_hash(credential.password_hash, updated)
+    assert not check_password_hash(credential.password_hash, current)
 
 
 @pytest.mark.parametrize('status', AccountStatus.ALL)

@@ -1,5 +1,6 @@
 {% extends "core/base.html" %}
 {% from "core/_brand.html" import brand_logo %}
+{% from "core/_icons.html" import icon %}
 {% block title %}Sign In · Laundrix{% endblock %}
 {% block head %}
   <link rel="stylesheet" href="{{ url_for('auth.static', filename='css/auth.css') }}">
@@ -59,7 +60,9 @@
               required
               placeholder="Enter your password"
             >
-            <button class="lx-auth__toggle" type="button" data-password-toggle="password" aria-label="Show password" aria-pressed="false">Show</button>
+            <button class="lx-auth__toggle" type="button" data-password-toggle="password" aria-label="Show password" aria-pressed="false">
+              <span data-toggle-icon="show">{{ icon('eye',18) }}</span><span data-toggle-icon="hide">{{ icon('eye-off',18) }}</span>
+            </button>
           </div>
           <div class="lx-auth__forgot">
             <a href="{{ url_for('auth.forgot_password') }}">Forgot password?</a>

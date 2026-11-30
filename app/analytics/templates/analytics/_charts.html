@@ -9,6 +9,21 @@
         <p>Business activity, unclaimed-order predictions and data exports.</p>
       </div>
     </header>
+    {% from 'dashboard/_metric_icon.html' import metric_icon %}
+    <div class="analytics-kpis" aria-label="Analytics summary">
+      <a class="dashboard-card dashboard-metric" data-analytics-kpi="orders" href="{{ url_for('dashboard.records', metric='orders', **period) }}">
+        <div><p class="dashboard-metric-label" data-analytics-orders-label>{% if period.days == 'overall' %}Orders &middot; overall{% elif period.days == 'custom' %}Orders &middot; selected period{% elif period.days == '1' %}Orders &middot; today{% else %}Orders &middot; last {{ period.days }} days{% endif %}</p><p class="dashboard-metric-value" data-analytics-value="period_orders">{{ c.summary.orders }}</p><p class="dashboard-metric-scope">Orders created in this period</p></div><span class="dashboard-metric-icon" aria-hidden="true">{{ metric_icon('orders') }}</span>
+      </a>
+      <a class="dashboard-card dashboard-metric" data-analytics-kpi="revenue" href="{{ url_for('dashboard.records', metric='revenue', **period) }}">
+        <div><p class="dashboard-metric-label">Revenue collected</p><p class="dashboard-metric-value" data-analytics-value="revenue">{{ c.summary.revenue|peso }}</p><p class="dashboard-metric-scope">Payments minus reversals in this period</p></div><span class="dashboard-metric-icon" aria-hidden="true">{{ metric_icon('wallet') }}</span>
+      </a>
+      <article class="dashboard-card dashboard-metric" data-analytics-kpi="average">
+        <div><p class="dashboard-metric-label">Avg. revenue per order</p><p class="dashboard-metric-value" data-analytics-value="avg_order">{{ c.summary.avg_order|peso if c.summary.avg_order is not none else '—' }}</p><p class="dashboard-metric-scope">Net revenue &divide; orders created in this period</p></div><span class="dashboard-metric-icon" aria-hidden="true">{{ metric_icon('chart') }}</span>
+      </article>
+      <a class="dashboard-card dashboard-metric" data-analytics-kpi="waiting" href="{{ url_for('dashboard.records', metric='waiting', **period) }}">
+        <div><p class="dashboard-metric-label">Waiting for pickup</p><p class="dashboard-metric-value" data-analytics-value="waiting">{{ report.waiting_summary.count }}</p><p class="dashboard-metric-scope">Current pickup queue</p></div><span class="dashboard-metric-icon" aria-hidden="true">{{ metric_icon('ready') }}</span>
+      </a>
+    </div>
     <section class="analytics-activity" aria-labelledby="analytics-activity-heading">
     <div class="analytics-bar">
       <h3 id="analytics-activity-heading">Business Activity</h3>
@@ -31,16 +46,16 @@
         <a class="analytics-chart-link dashboard-reference" data-chart-period-link="revenue" href="{{ url_for('dashboard.records', metric='revenue', **period) }}">View transactions</a>
       </article>
       <article class="dashboard-card dashboard-panel analytics-card">
-        <div class="dashboard-panel-heading"><div><h2>Order status</h2><p class="analytics-sub">All orders by current status.</p></div></div>
+        <div class="dashboard-panel-heading"><div><h2>Order status</h2><p class="analytics-sub">Current status of orders created during the selected period.</p></div></div>
         <div class="analytics-chart" data-chart="status">
           <canvas id="chart-status" role="img" aria-label="Order status distribution"{% if not (c.status['values']|sum) %} hidden{% endif %}></canvas>
-          <p class="analytics-empty"{% if c.status['values']|sum %} hidden{% endif %}>No orders yet.</p>
+          <p class="analytics-empty"{% if c.status['values']|sum %} hidden{% endif %}>No current orders in this period.</p>
         </div>
         <details class="analytics-chart-links">
           <summary>View orders by status</summary>
           <ul>{% for status in c.status["keys"] %}
             <li><a class="dashboard-reference" data-chart-status-link="{{ status }}"
-              href="{{ url_for('dashboard.records', metric='status', status=status, **period) }}">{{ c.status.labels[loop.index0] }} ({{ c.status['values'][loop.index0] }})</a></li>
+              href="{{ url_for('dashboard.records', metric='status', status=status, created_scope='period', **period) }}">{{ c.status.labels[loop.index0] }} ({{ c.status['values'][loop.index0] }})</a></li>
           {% endfor %}</ul>
         </details>
       </article>

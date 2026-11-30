@@ -48,6 +48,31 @@ def test_own_profile_persists_and_sidebar_and_dashboard_share_it(request, role):
     assert client.get('/settings').get_data(as_text=True).count('Personal settings | Laundrix') == 1
 
 
+@pytest.mark.parametrize('role', ['admin', 'staff'])
+def test_username_can_be_updated_for_admin_and_staff(request, role):
+    client = request.getfixturevalue(f'{role}_client')
+    user = request.getfixturevalue(role)
+    response = post(client, name='Updated Profile Name', username='New.Handle-7')
+    assert response.status_code == 303
+    db.session.refresh(user)
+    assert user.full_name == 'Updated Profile Name'
+    assert user.username == 'new.handle-7'
+    html = client.get('/settings').get_data(as_text=True)
+    assert 'name="username"' in html
+    assert 'new.handle-7' in html
+
+
+def test_duplicate_username_does_not_partially_update_profile(admin_client, admin, staff):
+    staff.username = 'taken_name'
+    db.session.commit()
+    before = admin.full_name
+    response = post(admin_client, name='Should Not Save', username='TAKEN_NAME')
+    assert response.status_code == 422
+    db.session.refresh(admin)
+    assert admin.full_name == before
+    assert admin.username is None
+
+
 @pytest.mark.parametrize('name', ['', '   ', 'A', 'x'*151, 'A\x00B'])
 def test_invalid_names_do_not_write(admin_client, admin, name):
     before = admin.full_name

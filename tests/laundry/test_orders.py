@@ -202,7 +202,7 @@ def test_admin_and_staff_can_list_search_and_view(admin_client, staff_client, ca
 
 
 def test_dashboards_show_real_counts_and_empty_states(admin_client, staff_client, catalog):
-    assert "No orders yet" in admin_client.get("/dashboard/").get_data(as_text=True)
+    assert "No orders in this period" in admin_client.get("/dashboard/").get_data(as_text=True)
     place(staff_client)
     html = staff_client.get("/dashboard/staff").get_data(as_text=True)
     assert "Ana Cruz" in html

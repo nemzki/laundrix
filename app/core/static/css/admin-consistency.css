@@ -148,3 +148,62 @@ body.app [data-admin-navigation] .lx-sidebar__user-name { overflow: hidden; text
 @media print {
   body.app .content, body.app.admin-workspace .content { padding: 0; }
 }
+
+/* Put the highest-value dashboard numbers first and make the key row easy to scan. */
+.lx-react.lx-dashboard .dashboard-metrics-priority {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.lx-react.lx-dashboard .dashboard-metrics-priority .dashboard-metric {
+  border-color: var(--lx-paint-blue-border, #bfdbfe);
+}
+.lx-react.lx-dashboard .dashboard-metrics-priority .dashboard-metric-label {
+  min-height: 40px;
+  color: var(--foreground);
+  font-weight: 500;
+}
+.lx-react.lx-dashboard .dashboard-metrics-priority .dashboard-metric-value {
+  font-size: 30px;
+  line-height: 36px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 1023px) {
+  .lx-react.lx-dashboard .dashboard-metrics-priority { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 359px) {
+  .lx-react.lx-dashboard .dashboard-metrics-priority { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Give the dashboard a clear visual order: headline metrics, live operations, then supporting detail. */
+.lx-react.lx-dashboard .dashboard-group-key,
+.lx-dash .lx-dash__group--key {
+  padding: 16px;
+  border: 1px solid var(--lx-paint-blue-border, #bfdbfe);
+  border-inline-start: 4px solid var(--primary, #2563eb);
+  border-radius: 14px;
+  background: var(--lx-paint-subtle, #f8fbff);
+}
+.lx-react.lx-dashboard .dashboard-group-key .dashboard-group-heading,
+.lx-dash .lx-dash__group--key .dashboard-group-heading { margin-bottom: 12px; }
+.lx-react.lx-dashboard .dashboard-group-key .dashboard-group-heading h2,
+.lx-dash .lx-dash__group--key .dashboard-group-heading h2 { font-size: 16px; font-weight: 650; }
+.lx-react.lx-dashboard .dashboard-group-key .dashboard-metric,
+.lx-dash .lx-dash__group--key .lx-dash__kpi { background: var(--lx-paint-surface, #fff); }
+.lx-react.lx-dashboard .dashboard-group-key .dashboard-metric-value { font-size: 30px; line-height: 36px; }
+.lx-react.lx-dashboard .dashboard-group-operations,
+.lx-dash .lx-dash__group--operations { padding-top: 4px; }
+.lx-react.lx-dashboard .dashboard-group-operations .dashboard-group-heading,
+.lx-dash .lx-dash__group--operations .dashboard-group-heading { margin-bottom: 10px; }
+.lx-react.lx-dashboard .dashboard-group-supporting .dashboard-metric,
+.lx-dash .lx-dash__group--supporting .lx-dash__kpi { padding: 12px; }
+.lx-react.lx-dashboard .dashboard-group-supporting .dashboard-metric-label { min-height: 32px; font-size: 12px; line-height: 18px; }
+.lx-react.lx-dashboard .dashboard-group-supporting .dashboard-metric-value { font-size: 22px; line-height: 28px; }
+.lx-react.lx-dashboard .dashboard-group-supporting .dashboard-metric-icon { width: 30px; height: 30px; top: 12px; right: 12px; }
+.lx-react.lx-dashboard .dashboard-panel-activity,
+.lx-dash .lx-dash__recent--priority { border-top: 3px solid var(--primary, #2563eb); }
+.lx-react.lx-dashboard .dashboard-panel-activity .dashboard-panel-heading h2,
+.lx-dash .lx-dash__recent--priority .card-head h2 { font-size: 15px; font-weight: 600; }
+@media (max-width: 767px) {
+  .lx-react.lx-dashboard .dashboard-group-key,
+  .lx-dash .lx-dash__group--key { padding: 12px; }
+}

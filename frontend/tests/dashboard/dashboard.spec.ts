@@ -99,7 +99,8 @@ async function assertDataParity(page: Page) {
     })), links: [...doc.querySelectorAll('#app-sidebar .lx-nav__link')].map(link => ({ label: link.textContent!.trim(), href: link.getAttribute('href')! })) }
   }, await legacy.text())
   const payload = JSON.parse((await page.locator('#laundrix-dashboard-data').textContent())!)
-  expect(payload.metrics.map((metric: { label: string; value: string }) => ({ label: metric.label, value: metric.value }))).toEqual(original.metrics)
+  expect(payload.metrics.map((metric: { label: string; value: string }) => ({ label: metric.label, value: metric.value })).sort((a, b) => a.label.localeCompare(b.label)))
+    .toEqual(original.metrics.sort((a, b) => a.label.localeCompare(b.label)))
   expect(payload.navigation.flatMap((group: { items: { label: string; url: string }[] }) => group.items.map(item => ({ label: item.label, href: item.url })))).toEqual(original.links)
   for (const metric of payload.metrics) {
     const card = page.locator(`[data-metric=${metric.key}]`)
@@ -208,14 +209,14 @@ for (const role of ['admin', 'staff'] as const) for (const width of role === 'st
     await expect(page.locator('#laundrix-dashboard')).toHaveAttribute('data-renderer', 'react')
     await page.evaluate(() => document.fonts.ready)
     const data = await assertDataParity(page)
-    expect(data.metrics).toHaveLength(role === 'admin' ? 13 : 6)
+    expect(data.metrics).toHaveLength(role === 'admin' ? 8 : 6)
     if (role === 'staff') {
       await expect(page.getByRole('heading', { name: 'Staff Dashboard', exact: true })).toBeVisible()
       await expect(page.getByText("Today's laundry operations at a glance.")).toBeVisible()
       await expect(page.getByText("Today's order status and pickup queue.")).toHaveCount(0)
-      await expect(page.locator('.dashboard-group')).toHaveCSS('row-gap', '16px')
+      await expect(page.locator('.dashboard-group').first()).toHaveCSS('row-gap', '16px')
       const titleBox = (await page.getByRole('heading', { name: 'Daily Operations', exact: true }).boundingBox())!
-      const iconBox = (await page.locator('.dashboard-group-icon').boundingBox())!
+      const iconBox = (await page.getByRole('region', { name: 'Daily Operations' }).locator('.dashboard-group-icon').boundingBox())!
       expect(Math.abs((titleBox.y + titleBox.height / 2) - (iconBox.y + iconBox.height / 2))).toBeLessThanOrEqual(1)
       const heading = page.locator('.dashboard-heading')
       const newOrder = heading.getByRole('button', { name: 'New Order' })
@@ -226,7 +227,7 @@ for (const role of ['admin', 'staff'] as const) for (const width of role === 'st
       await expect(heading).toHaveCSS('font-family', /Geist Sans/)
       await expect(page.locator('[data-metric]').first()).toHaveCSS('border-radius', '14px')
       await expect(page.locator('.dashboard-metric-value').first()).toHaveCSS('font-size', '26px')
-      const grid = page.locator('.dashboard-metrics')
+      const grid = page.locator('.dashboard-metrics').first()
       expect(await grid.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(width < 768 ? 1 : width < 1024 ? 2 : 3)
       if (width >= 1024) {
         const widths = await page.locator('.dashboard-metric').evaluateAll(cards => cards.map(card => card.getBoundingClientRect().width))
@@ -239,8 +240,9 @@ for (const role of ['admin', 'staff'] as const) for (const width of role === 'st
         expect((await page.request.get(path)).status(), path).toBe(403)
       }
     } else {
-      await expect(page.getByRole('heading', { name: 'Popular Services' })).toBeVisible()
-      await expect(page.locator('[data-metric]').first()).toHaveCSS('border-radius', '14px')
+      await expect(page.getByRole('heading', { name: 'Popular Services' })).toHaveCount(0)
+      await expect(page.getByRole('heading', { name: 'Most used services' })).toBeVisible()
+      await expect(page.locator('[data-metric]').first()).toHaveCSS('border-radius', '12px')
       await expect(page.locator('.dashboard-metric-value').first()).toHaveCSS('font-size', '26px')
       await expect(page.locator('.dashboard-heading .dashboard-primary')).toHaveCSS('height', '36px')
       await expect(page.locator('.dashboard-currency').first()).toHaveCSS('text-align', 'right')

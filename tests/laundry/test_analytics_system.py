@@ -14,6 +14,7 @@ from app.analytics import exports
 from app.analytics.charts import get_chart_data, parse_period, period_bounds, reporting_period
 from app.analytics.ml.policy import DISPOSAL_DAYS
 from app.analytics.ml.system_data import load_records, shop_today, summarize
+from app.dashboard.routes import _trend
 from app.extensions import db
 from app.models import (
     AuditLog, Customer, HistoricalTransaction, Order, OrderDisposal, OrderItem, OrderStatus,
@@ -231,12 +232,12 @@ def test_dashboard_period_boundaries_are_inclusive_shop_days_and_exclusive_at_en
     data = response.json
     assert data["charts"]["summary"]["orders"] == 1
     assert data["charts"]["summary"]["revenue"] == "120.00"
-    assert sum(data["charts"]["status"]["values"]) == 2  # current-state distribution stays all-time
+    assert sum(data["charts"]["status"]["values"]) == 1  # current statuses scoped to period-created orders
 
     metrics = {metric["key"]: metric for metric in data["dashboard"]["metrics"]}
-    order_rows = admin_client.get(metrics["period_orders"]["href"]).get_data(as_text=True)
+    order_rows = admin_client.get("/dashboard/admin/records/orders", query_string=query).get_data(as_text=True)
     assert included.reference in order_rows and excluded.reference not in order_rows
-    payment_rows = admin_client.get(metrics["revenue"]["href"]).get_data(as_text=True)
+    payment_rows = admin_client.get("/dashboard/admin/records/revenue", query_string=query).get_data(as_text=True)
     assert included.reference in payment_rows and excluded.reference not in payment_rows
 
 
@@ -248,6 +249,39 @@ def test_default_and_invalid_periods_resolve_to_today(monkeypatch):
     assert reporting_period({"days": "30"}) == (
         date(2025, 12, 7), today, {"days": "30", "start": "2025-12-07", "end": "2026-01-05"}
     )
+
+
+def test_kpi_trend_direction_zero_baselines_and_ambiguous_financial_change():
+    start, end = date(2026, 11, 1), date(2026, 11, 7)
+    up = _trend(120, 100, start, end)
+    assert up["direction"] == "up" and up["tone"] == "positive" and up["label"] == "+20.0%"
+    down = _trend(80, 100, start, end)
+    assert down["direction"] == "down" and down["tone"] == "negative" and down["label"] == "−20.0%"
+    assert _trend(0, 0, start, end)["label"] == "No change"
+    assert _trend(1, 0, start, end)["label"] == "New"
+    assert _trend(0, None)["label"] == "Insufficient comparison data"
+    ambiguous = _trend(10, -10, start, end, ambiguous=True)
+    assert ambiguous["direction"] == "up" and ambiguous["tone"] == "neutral"
+    overall = _trend(200, None, overall=True)
+    assert overall["tone"] == "neutral" and overall["label"] == "All-time total"
+
+
+def test_overall_period_and_dashboard_metrics_use_real_all_time_totals(app, admin_client, method):
+    current = make_order(days_ago=0, paid=True, total=200, method=method)
+    result = admin_client.get("/dashboard/admin/data", query_string={"days": "overall"})
+    assert result.status_code == 200
+    data = result.json
+    assert data["dashboard"]["filter"]["params"]["days"] == "overall"
+    metrics = {metric["key"]: metric for metric in data["dashboard"]["metrics"]}
+    assert metrics["period_orders"]["value"] == str(data["charts"]["summary"]["orders"])
+    assert metrics["period_orders"]["trend"]["label"] == "All-time total"
+    assert metrics["new_customers"]["trend"]["label"] == "All-time total"
+    assert metrics["revenue"]["value"] == "₱200.00"
+    assert "trend" not in metrics["owing_total"]
+    assert metrics["pending"]["label"] == "Pending Processing"
+    assert current.reference in admin_client.get(metrics["period_orders"]["href"]).get_data(as_text=True)
+    new_customer_rows = admin_client.get(metrics["new_customers"]["href"]).get_data(as_text=True)
+    assert "New customers" in new_customer_rows and current.customer_name in new_customer_rows
 
 
 def test_dashboard_without_range_defaults_to_today(app, admin_client):
@@ -286,6 +320,7 @@ def test_dashboard_preserves_prediction_failure_and_independent_export_dates(app
 
 def test_unified_dashboard_period_and_record_queries_match(app, admin_client, staff_client, method):
     old = make_order(days_ago=40, paid=True, method=method, total=120, name="Older client")
+    db.session.get(Customer, old.customer_id).created_at = old.created_at
     current = make_order(days_ago=0, paid=True, method=method, total=200, name="Period client")
     original = old.payments[0]
     db.session.add(Payment(order_id=old.id, kind="reversal", reverses_payment_id=original.id,
@@ -304,37 +339,36 @@ def test_unified_dashboard_period_and_record_queries_match(app, admin_client, st
         data = result.json
         metrics = {m["key"]: m for m in data["dashboard"]["metrics"]}
         assert data["charts"]["summary"]["orders"] == count
-        assert metrics["total_orders"]["value"] == "2"
         assert metrics["period_orders"]["value"] == str(count)
-        assert metrics["customers"]["value"] == "2"
+        assert metrics["new_customers"]["value"] == str(count)
         assert metrics["ready"]["value"] == "2"
         assert metrics["owing_count"]["value"] == "1"
-        assert metrics["owing_total"]["value"] == "₱120.00"
-        assert metrics["revenue"]["value"] == ("₱200.00" if days == "90" else "₱80.00")
-        assert metrics["collected_today"]["value"] == "₱80.00"
-        assert metrics["waiting"]["value"] == "2"
+        assert metrics["owing_total"]["value"] == ("\u20b1120.00" if days == "90" else "\u20b10.00")
+        assert metrics["revenue"]["value"] == ("\u20b1200.00" if days == "90" else "\u20b180.00")
+        trend = metrics["period_orders"]["trend"]
+        previous_end = date.fromisoformat(start) - timedelta(days=1)
+        previous_start = previous_end - timedelta(days=(date.fromisoformat(today) - date.fromisoformat(start)).days)
+        assert trend["caption"] in ("vs. previous period", "No prior baseline")
+        assert trend["detail"] == f"Compared with {previous_start.isoformat()} – {previous_end.isoformat()}"
+        assert data["waiting_summary"]["count"] == 2
         assert data["charts"]["services"]["values"] == [1]
-        orders = admin_client.get(metrics["period_orders"]["href"]).get_data(as_text=True)
+        orders = admin_client.get("/dashboard/admin/records/orders", query_string=params).get_data(as_text=True)
         assert current.reference in orders and (old.reference in orders) == (count == 2)
         assert f"<strong>{count}</strong> matching order" in orders
 
-    for key in ("total_orders", "waiting"):
-        records = admin_client.get(metrics[key]["href"]).get_data(as_text=True)
-        assert "<strong>2</strong> matching orders" in records
-        assert current.reference in records and old.reference in records
-        assert staff_client.get(metrics[key]["href"]).status_code == 403
-
+    ready_records = admin_client.get(metrics["ready"]["href"]).get_data(as_text=True)
+    assert "<strong>2</strong> matching orders" in ready_records
+    assert staff_client.get(metrics["ready"]["href"]).status_code == 403
     payments = admin_client.get(metrics["revenue"]["href"]).get_data(as_text=True)
     assert "<strong>2</strong> matching transactions" in payments
-    assert "₱80.00" in payments and "Reversal" in payments and old.reference in payments
+    assert "\u20b180.00" in payments and "Reversal" in payments and old.reference in payments
     outstanding = admin_client.get(metrics["owing_total"]["href"]).get_data(as_text=True)
-    assert old.reference in outstanding and current.reference not in outstanding
-    assert "Outstanding Balances" in outstanding and "120.00" in outstanding
-    service = admin_client.get(data["dashboard"]["popular"][0]["href"]).get_data(as_text=True)
+    assert "Outstanding Balance" in outstanding
+    service = admin_client.get("/dashboard/admin/records/service", query_string={**params, "service": "Wash"}).get_data(as_text=True)
     assert "<strong>1</strong> matching order" in service and current.reference in service
     assert admin_client.get("/dashboard/admin/data?days=custom").status_code == 400
     assert staff_client.get("/dashboard/admin/data").status_code == 403
-    assert staff_client.get(metrics["revenue"]["href"]).status_code == 403
+    assert staff_client.get("/dashboard/admin/records/revenue", query_string=params).status_code == 403
     staff = staff_client.get("/dashboard/staff/data")
     assert staff.status_code == 200 and staff.json["dashboard"]["role"] == "staff"
     assert staff.json["charts"] is None and staff.json["waiting"] is None

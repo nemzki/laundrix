@@ -20,14 +20,11 @@
                 {% if ml.scores_available %}<td><span class="analytics-pill" data-tone="{{ item.band|lower }}">{{ item.band }} · {{ pct(item.score_percent / 100) }}</span></td>{% endif %}
                 <td class="analytics-action-column">
                   <div class="analytics-action-cell">
-                    <details class="analytics-action">
-                      <summary class="analytics-btn analytics-action-trigger">Mark Disposed</summary>
-                      <!-- Fields and controls submitted together to the form action. --><form method="post" action="{{ url_for('analytics.dispose', order_id=item.order_id) }}">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        {% for name, value in period.items() %}<input type="hidden" data-dashboard-period name="{{ name }}" value="{{ value }}">{% endfor %}
-                        <button class="analytics-btn" data-variant="danger" type="submit">Confirm disposed</button>
-                      </form>
-                    </details>
+                    <form method="post" action="{{ url_for('analytics.dispose', order_id=item.order_id) }}">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      {% for name, value in period.items() %}<input type="hidden" data-dashboard-period name="{{ name }}" value="{{ value }}">{% endfor %}
+                      <button class="analytics-btn analytics-action-button" data-variant="danger" type="submit">Mark as Disposed</button>
+                    </form>
                   </div>
                 </td>
               </tr>

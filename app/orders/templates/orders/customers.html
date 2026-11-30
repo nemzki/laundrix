@@ -10,7 +10,7 @@
   {% if dashboard_range %}<link rel="stylesheet" href="{{ url_for('dashboard.static', filename='css/records.css') }}">{% endif %}
 {% endblock %}
 {% block page_title %}Customers{% endblock %}
-{% block page_subtitle %}{% if dashboard_range %}All time · Dashboard period {{ dashboard_range[0].strftime('%b %d, %Y') }} – {{ dashboard_range[1].strftime('%b %d, %Y') }} · <strong data-directory-count>{{ pagination.total }}</strong> matching customers
+{% block page_subtitle %}{% if dashboard_range %}{{ 'New customers' if dashboard_args.get('scope') == 'created' else 'All time' }} · Dashboard period {{ dashboard_range[0].strftime('%b %d, %Y') }} – {{ dashboard_range[1].strftime('%b %d, %Y') }} · <strong data-directory-count>{{ pagination.total }}</strong> matching customers
   {% else %}<span data-directory-count>{{ directory_count }}</span> customers in the directory.{% endif %}
 {% endblock %}
 {% block page_actions %}{% if dashboard_range %}

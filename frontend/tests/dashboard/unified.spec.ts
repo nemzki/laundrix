@@ -9,6 +9,9 @@ async function signIn(page: Page, staff = false) {
 }
 
 const value = (page: Page, metric: string) => page.locator(`[data-metric="${metric}"] .dashboard-metric-value`)
+const formatPeso = (amount: number | string | null) => amount == null
+  ? String.fromCharCode(0x2014)
+  : String.fromCharCode(0x20b1) + Number(amount).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 for (const width of [320, 390, 768, 1024, 1440, 1920]) {
   test(`unified dashboard fits at ${width}px`, async ({ page }, testInfo) => {
@@ -20,7 +23,12 @@ for (const width of [320, 390, 768, 1024, 1440, 1920]) {
     await expect(analyticsHeading).toHaveCSS('font-size', '24px')
     await expect(analyticsHeading).toHaveCSS('font-family', /Geist Sans/)
     await expect(page.getByText('Business activity, unclaimed-order predictions and data exports.', { exact: true })).toBeVisible()
-    await expect(page.locator('.analytics-kpis, [data-analytics-kpi]')).toHaveCount(0)
+    await expect(page.locator('.analytics-kpis [data-analytics-kpi]')).toHaveCount(4)
+    await expect(page.locator('.analytics-section-heading + .analytics-kpis')).toHaveCount(1)
+    await expect(page.locator('.analytics-kpis + .analytics-activity')).toHaveCount(1)
+    const analyticsCards = page.locator('.analytics-kpis')
+    expect(await analyticsCards.evaluate(grid => getComputedStyle(grid).gridTemplateColumns.split(' ').length))
+      .toBe(width >= 1200 ? 4 : width >= 600 ? 2 : 1)
     const initial = JSON.parse((await page.locator('#laundrix-dashboard-data').textContent())!)
     expect(initial.filter.params.days).toBe('1')
     expect(initial.filter.start).toBe(initial.filter.today)
@@ -29,16 +37,26 @@ for (const width of [320, 390, 768, 1024, 1440, 1920]) {
     await expect(page.getByRole('button', { name: 'Reset', exact: true })).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'Back to Dashboard', exact: true })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Back to Dashboard', exact: true })).toHaveCount(0)
-    await expect(page.locator('.analytics-section-heading + .analytics-activity')).toHaveCount(1)
-    await expect(page.locator('[data-metric]')).toHaveCount(12)
-    await expect(page.locator('.dashboard-group-heading')).toHaveCount(3)
-    const financial = page.getByRole('region', { name: 'Financial Overview' }).locator('.dashboard-metrics')
-    expect(await financial.evaluate(grid => getComputedStyle(grid).gridTemplateColumns.split(' ').length))
+    await expect(page.getByRole('heading', { name: 'Popular Services' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Most used services' })).toBeVisible()
+    await expect(page.locator('[data-metric]')).toHaveCount(8)
+    await expect(page.locator('.dashboard-group-key [data-metric]')).toHaveCount(4)
+    for (const key of ['period_orders', 'new_customers', 'revenue', 'owing_total', 'pending', 'processing', 'ready', 'owing_count']) {
+      await expect(page.locator(`[data-metric=${key}]`)).toHaveCount(1)
+    }
+    await expect(page.locator('.dashboard-group-heading')).toHaveCount(2)
+    const keyMetrics = page.locator('.dashboard-group-key .dashboard-metrics')
+    expect(await keyMetrics.evaluate(grid => getComputedStyle(grid).gridTemplateColumns.split(' ').length))
       .toBe(width >= 1200 ? 4 : width >= 600 ? 2 : 1)
-    await expect(financial.locator('[data-metric=revenue] .dashboard-metric-value')).toHaveText(/^₱[\d,]+\.\d{2}$/)
+    const operational = page.getByRole('region', { name: 'Operational Status' }).locator('.dashboard-metrics')
+    expect(await operational.evaluate(grid => getComputedStyle(grid).gridTemplateColumns.split(' ').length))
+      .toBe(width >= 1200 ? 4 : width >= 600 ? 2 : 1)
+    await expect(page.locator('[data-metric=period_orders] .dashboard-metric-trend')).toBeVisible()
+    await expect(page.locator('[data-metric=owing_total] .dashboard-metric-trend')).toHaveCount(0)
     await expect(page.getByRole('region', { name: 'Dashboard date filter' })).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     await expect(page.getByRole('button', { name: 'Today', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByRole('button', { name: 'Today', exact: true })).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await expect(page.getByRole('button', { name: 'Overall', exact: true })).toBeVisible()
     await expect(page.getByRole('img', { name: 'Orders per day' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Unclaimed order prediction' })).toBeVisible()
     await expect(page.getByText('Not ready', { exact: true })).toBeVisible()
@@ -95,13 +113,28 @@ test('presets, custom date validation, history, chart updates and exact linked r
     await expect(page.locator('.dashboard-filter-context')).toHaveText(`${range.start} – ${range.end} · Philippine time`)
     const expectedMetrics = Object.fromEntries(expected.dashboard.metrics.map((metric: { key: string; value: string }) => [metric.key, metric.value]))
     await expect(value(page, 'period_orders')).toHaveText(expectedMetrics.period_orders)
+    await expect(value(page, 'new_customers')).toHaveText(expectedMetrics.new_customers)
     await expect(value(page, 'revenue')).toHaveText(expectedMetrics.revenue)
-    await expect(value(page, 'avg_order')).toHaveText(expectedMetrics.avg_order)
+    const orderTrend = expected.dashboard.metrics.find((metric: { key: string }) => metric.key === 'period_orders').trend
+    await expect(page.locator('[data-metric=period_orders] .dashboard-metric-trend')).toHaveAttribute('data-tone', orderTrend.tone)
+    await expect(page.locator('[data-metric=period_orders] .dashboard-metric-trend')).toContainText(orderTrend.label)
+    await expect(page.locator('[data-analytics-value=period_orders]')).toHaveText(String(expected.charts.summary.orders))
+    await expect(page.locator('[data-analytics-value=revenue]')).toHaveText(formatPeso(expected.charts.summary.revenue))
+    await expect(page.locator('[data-analytics-value=avg_order]')).toHaveText(formatPeso(expected.charts.summary.avg_order))
+    await expect(page.locator('[data-analytics-value=waiting]')).toHaveText(String(expected.waiting_summary.count))
+    await expect(page.locator('[data-analytics-orders-label]')).toHaveText(days === 1 ? 'Orders · today' : `Orders · last ${days} days`)
     expect(await chartValues('#chart-orders')).toEqual(expected.charts.orders.values)
     expect(await chartValues('#chart-revenue')).toEqual(expected.charts.revenue.values)
+    expect(await chartValues('#chart-status')).toEqual(expected.charts.status.values)
     expect(await chartValues('#chart-services')).toEqual(expected.charts.services.values)
   }
   await expect(page.locator('body')).toHaveAttribute('data-test-dashboard-document', 'same')
+  await page.locator('.analytics-chart-links summary').click()
+  const statusRecordLink = page.locator('[data-chart-status-link]').first()
+  await expect(statusRecordLink).toHaveAttribute('href', /created_scope=period/)
+  const statusResponse = await page.request.get(await statusRecordLink.getAttribute('href') || '')
+  expect(statusResponse.ok()).toBeTruthy()
+  expect(await statusResponse.text()).toContain('Current status · orders created during selected period')
 
   await page.getByRole('button', { name: 'Custom Date Range' }).click()
   const filter = page.getByRole('dialog', { name: 'Custom Date Range' })
@@ -112,26 +145,40 @@ test('presets, custom date validation, history, chart updates and exact linked r
   await filter.getByLabel('From', { exact: true }).fill('2000-01-01')
   await page.getByRole('button', { name: 'Apply' }).click()
   await expect(page).toHaveURL(/days=custom/)
+  await expect(page.locator('[data-analytics-orders-label]')).toHaveText('Orders · selected period')
+  await expect(page.locator('[data-analytics-value=period_orders]')).toHaveText('0')
+  await expect(page.locator('[data-analytics-value=revenue]')).toHaveText(formatPeso(0))
+  await expect(page.locator('[data-analytics-value=avg_order]')).toHaveText(formatPeso(null))
   await expect(value(page, 'period_orders')).toHaveText('0')
-  await expect(value(page, 'revenue')).toHaveText('₱0.00')
-  await expect(value(page, 'avg_order')).toHaveText('—')
-  await expect(value(page, 'total_orders')).toHaveText('28')
-  await expect(value(page, 'customers')).toHaveText('28')
+  await expect(value(page, 'new_customers')).toHaveText('0')
   await expect(page.getByRole('img', { name: 'Orders per day' })).toBeHidden()
-  await expect(page.getByRole('img', { name: 'Order status distribution' })).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Order status distribution' })).toBeHidden()
+  await expect(page.locator('[data-chart="status"] .analytics-empty')).toHaveText('No current orders in this period.')
   await page.goBack()
   await expect(page.getByRole('button', { name: 'Last 90 Days' })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('img', { name: 'Orders per day' })).toBeVisible()
   await page.goForward()
-  await expect(value(page, 'period_orders')).toHaveText('0')
+  await expect(page.locator('[data-analytics-value=period_orders]')).toHaveText('0')
   await page.getByRole('button', { name: 'Reset' }).click()
   await expect(page).toHaveURL(/days=1(?:&|#)/)
   await expect(page.getByRole('button', { name: 'Today', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.dashboard-filter-context')).toHaveText(`${source.filter.today} – ${source.filter.today} · Philippine time`)
-  await expect(value(page, 'period_orders')).toHaveText('28')
+  await expect(page.locator('[data-analytics-value=period_orders]')).toHaveText('28')
   await page.reload()
   await expect(page.getByRole('button', { name: 'Today', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.dashboard-filter-context')).toHaveText(`${source.filter.today} – ${source.filter.today} · Philippine time`)
+  const overallResponse = await page.request.get('/dashboard/admin/data?days=overall')
+  expect(overallResponse.ok()).toBeTruthy()
+  const overallData = await overallResponse.json()
+  expect(overallData.dashboard.filter.params.days).toBe('overall')
+  await page.getByRole('button', { name: 'Overall', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Overall', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page).toHaveURL(/days=overall/)
+  await expect(value(page, 'period_orders')).toHaveText(String(overallData.charts.summary.orders))
+  await expect(page.locator('[data-metric=period_orders] .dashboard-metric-trend')).toContainText('All-time total')
+  await expect(page.locator('[data-metric=period_orders] .dashboard-metric-trend')).toHaveAttribute('data-tone', 'neutral')
+  await page.getByRole('button', { name: 'Reset', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Today', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: 'Custom Date Range' }).click()
   await expect(page.getByRole('dialog', { name: 'Custom Date Range' }).getByLabel('From', { exact: true })).toHaveValue(source.filter.today)
   await expect(page.getByRole('dialog', { name: 'Custom Date Range' }).getByLabel('To', { exact: true })).toHaveValue(source.filter.today)
@@ -158,7 +205,7 @@ test('presets, custom date validation, history, chart updates and exact linked r
   await expect(page.locator('.dashboard-records-count')).toContainText('28 matching orders')
   await page.getByRole('link', { name: 'Back to Dashboard' }).click()
 
-  await page.locator('a[data-metric="period_orders"]').click()
+  await page.locator('[data-analytics-kpi=orders]').click()
   await expect(page.getByRole('heading', { name: 'Orders Created During Period' })).toBeVisible()
   await expect(page.locator('.dashboard-records-count')).toContainText('28 matching orders')
   await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(15)
@@ -170,13 +217,13 @@ test('presets, custom date validation, history, chart updates and exact linked r
   await expect(page.locator('.dashboard-records-count')).toContainText('1 matching order')
   await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(1)
   await page.getByRole('link', { name: 'Back to Dashboard' }).click()
-  const collected = await value(page, 'revenue').textContent()
-  await page.locator('a[data-metric="revenue"]').click()
+  const collected = await page.locator('[data-analytics-value=revenue]').textContent()
+  await page.locator('[data-analytics-kpi=revenue]').click()
   await expect(page.locator('.dashboard-records-count')).toContainText(`Net collected ${collected}`)
 
   await page.getByRole('link', { name: 'Back to Dashboard' }).click()
-  await page.locator('a[data-metric="customers"]').click()
-  await expect(page).toHaveURL(/\/orders\/customers/)
+  await page.locator('a[data-metric="new_customers"]').click()
+  await expect(page).toHaveURL(/\/orders\/customers\?.*scope=created/)
 })
 
 test('all linked KPI datasets use the same action-free records layout', async ({ page }) => {
@@ -189,30 +236,25 @@ test('all linked KPI datasets use the same action-free records layout', async ({
   const links = await page.locator('a[data-metric]').evaluateAll(cards =>
     cards.map(card => ({ key: (card as HTMLElement).dataset.metric, href: (card as HTMLAnchorElement).href })))
   expect(links.map(link => link.key)).toEqual(expect.arrayContaining([
-    'total_orders', 'period_orders', 'today', 'customers', 'processing', 'ready',
-    'awaiting_receipt', 'waiting', 'owing_count', 'owing_total', 'collected_today', 'revenue',
+    'period_orders', 'new_customers', 'revenue', 'owing_total', 'pending', 'processing', 'ready', 'owing_count',
   ]))
   for (const [index, link] of links.entries()) {
     await page.setViewportSize({ width: [320, 390, 768, 1024, 1440, 1920][index % 6], height: 900 })
     const response = await page.goto(link.href)
     expect(response?.status(), link.key).toBe(200)
+    if (link.key === 'new_customers') {
+      await expect(page).toHaveURL(/\/orders\/customers\?.*scope=created/)
+      await expect(page.getByText(/matching customers/)).toBeVisible()
+      continue
+    }
     const records = page.locator('.dashboard-records')
     await expect(records.getByRole('table')).toBeVisible()
     await expect(records.getByRole('columnheader', { name: /^actions?$/i })).toHaveCount(0)
     await expect(records.locator('.dashboard-records-footer')).toContainText(/Showing 1–\d+ of \d+ records/)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await expect(page.getByRole('link', { name: 'Back to Dashboard' })).toHaveAttribute('href', /days=7(?:&|#|$)/)
-    if (link.key === 'customers') {
-      await records.locator('[data-view-customer]').first().click()
-      await expect(page.locator('#customerSheet')).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Edit Details' })).toBeVisible()
-      await page.getByRole('button', { name: 'Close customer details' }).click()
-      await records.getByLabel('Sort', { exact: true }).selectOption('za')
-      await expect(page).toHaveURL(/sort=za/)
-    } else {
-      await expect(records.locator('a.dashboard-record-primary').first()).toHaveAttribute('href', /^\/orders\/LX-/)
-    }
-    if (['processing', 'ready', 'waiting'].includes(link.key)) {
+    await expect(records.locator('a.dashboard-record-primary').first()).toHaveAttribute('href', /^\/orders\/LX-/)
+    if (['processing', 'ready'].includes(link.key)) {
       await expect(records.getByLabel('Laundry status', { exact: true })).toHaveCount(0)
     }
     const next = records.getByRole('link', { name: 'Next', exact: true })
@@ -229,9 +271,11 @@ test('all linked KPI datasets use the same action-free records layout', async ({
     await records.getByRole('link', { name: 'Reset', exact: true }).click()
     await expect(records.getByRole('table')).toBeVisible()
     await expect(page).toHaveURL(/dashboard_days=7/)
-    if (link.key === 'customers' || link.key === 'period_orders') {
+    if (link.key === 'period_orders') {
       await records.getByLabel('Rows per page').selectOption('30')
-      await expect(records.getByRole('row')).toHaveCount(29)
+      const footer = await records.locator('.dashboard-records-footer').innerText()
+      const total = Number(footer.match(/of ([\d,]+) records/)?.[1].replaceAll(',', ''))
+      expect(await records.locator('tbody tr').count()).toBe(Math.min(30, total))
       await expect(page).toHaveURL(/per_page=30/)
     }
   }
@@ -279,8 +323,7 @@ test('current pickup monitoring keeps the selected range through disposal and un
   const waiting = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Time left' }) })
   const readyRow = waiting.getByRole('row').filter({ hasText: 'Customer 03' })
   await expect(readyRow.getByRole('link')).toHaveAttribute('href', /^\/orders\/LX-/)
-  await readyRow.getByText('Mark Disposed', { exact: true }).click()
-  await readyRow.getByRole('button', { name: 'Confirm disposed' }).click()
+  await readyRow.getByRole('button', { name: 'Mark as Disposed', exact: true }).click()
   await expect(page).toHaveURL(/days=7(?:&|#).*#waiting-for-pickup$/)
   await expect(readyRow).toHaveCount(0)
   await page.getByRole('row').filter({ hasText: 'Customer 03' }).getByRole('button', { name: 'Undo' }).click()
@@ -332,7 +375,7 @@ test('an open dashboard refreshes live pickup records without changing the selec
   await expect(page).toHaveURL(/days=7(?:&|#|$)/)
   const row = page.locator('#dashboard-waiting tbody tr').filter({ hasText: 'Customer 03' })
   await expect(row).toBeVisible()
-  const waitingMetric = value(page, 'waiting')
+  const waitingMetric = page.locator('[data-analytics-value=waiting]')
   const waitingCount = Number(await waitingMetric.textContent())
   const form = row.locator('form')
   const action = (await form.getAttribute('action'))!

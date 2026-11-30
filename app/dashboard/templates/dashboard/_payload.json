@@ -3,4 +3,4 @@
   {% set waiting %}{% include 'analytics/_waiting.html' %}{% endset %}
   {% set disposals %}{% include 'analytics/_disposals.html' %}{% endset %}
 {% endif %}
-{{ dict(dashboard=dashboard_data, charts=charts|default(none), waiting=waiting|default(none), disposals=disposals|default(none))|tojson }}
+{{ dict(dashboard=dashboard_data, charts=charts|default(none), waiting=waiting|default(none), waiting_summary=(report.waiting_summary if report else none), disposals=disposals|default(none))|tojson }}

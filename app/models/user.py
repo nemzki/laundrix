@@ -73,7 +73,7 @@ class User(UserMixin, db.Model):
     approved_at = db.Column(db.DateTime)
     approved_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
 
-    # --- administrator username/password sign-in (never used by staff) ---------------------
+    # --- username sign-in alias and administrator password credential ----------------------
     username = db.Column(db.String(40), unique=True)
     password_hash = db.Column(db.String(255))
     failed_login_attempts = db.Column(db.Integer, nullable=False, default=0, server_default="0")

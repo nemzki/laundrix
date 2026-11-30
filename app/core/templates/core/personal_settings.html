@@ -3,41 +3,58 @@
 {% from 'core/_nav_shared.html' import user_initials %}
 {% block title %}Personal settings | Laundrix{% endblock %}
 {% block page_title %}Personal settings{% endblock %}
-{% block page_subtitle %}Your profile, identity verification, and appearance preferences.{% endblock %}
+{% block page_subtitle %}Manage your account, security, and how Laundrix appears for you.{% endblock %}
 {% block page_head %}<link rel="stylesheet" href="{{ url_for('core.static', filename='css/personal-settings.css') }}">{% endblock %}
 {% block content %}
 <div class="personal-settings" data-personal-settings>
-  <!-- LAYOUT: Edit your display name and photo --><section class="card ps-card" aria-labelledby="profile-heading">
-    <div class="ps-section-heading"><span class="ps-section-icon">{{ icon('users',20) }}</span><div><h2 id="profile-heading">My profile</h2><p class="muted">Your account information.</p></div></div>
-    <!-- Fields and controls submitted together to the form action. --><form class="ps-profile-form" method="post" action="{{ url_for('core.update_profile') }}" enctype="multipart/form-data" novalidate data-profile-form data-saved-name="{{ current_user.full_name or '' }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      {% if profile_errors.get('form') %}<p class="ps-error" role="alert">{{ profile_errors.form }}</p>{% endif %}
-      <div class="ps-profile-editor">
-        <div class="ps-avatar-editor">
-          <div data-avatar-original>{% if current_user.picture_url %}<img class="ps-avatar" src="{{ current_user.picture_url }}" alt="Current profile picture" width="72" height="72" referrerpolicy="no-referrer">{% else %}<span class="ps-avatar" aria-label="Default profile avatar">{{ user_initials(current_user) }}</span>{% endif %}</div>
-          <img class="ps-avatar" data-avatar-preview alt="Selected profile picture preview" width="72" height="72" hidden>
-          <button type="button" class="ps-camera" data-select-picture title="Edit profile picture" aria-label="Edit profile picture"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></svg></button>
+  <section class="card ps-card ps-profile-summary" aria-label="Profile overview">
+    <div class="ps-profile-summary-main">
+      <div class="ps-avatar-editor ps-summary-avatar">
+        <div data-avatar-original>{% if current_user.picture_url %}<img class="ps-avatar" src="{{ current_user.picture_url }}" alt="Profile picture" width="80" height="80" referrerpolicy="no-referrer">{% else %}<span class="ps-avatar" aria-label="Default profile avatar">{{ user_initials(current_user) }}</span>{% endif %}</div>
+        <button type="button" class="ps-camera" data-open-picture title="Edit profile picture" aria-label="Edit profile picture">{{ icon('camera',16) }}</button>
+      </div>
+      <div class="ps-profile-summary-info">
+        <div class="ps-profile-name-row"><h2 data-profile-name>{{ current_user.full_name or 'Not provided' }}</h2><span class="ps-role-badge">{{ 'Admin' if current_user.role == 'admin' else 'Staff' }}</span></div>
+        <div class="ps-profile-facts">
+          <div><span>{{ icon('user-round',18) }}</span><p><small>Username</small><strong>{{ current_user.username or 'Not set' }}</strong></p></div>
+          <div><span>{{ icon('mail',18) }}</span><p><small>Email</small><strong data-profile-email>{{ current_user.email }}</strong></p></div>
+          <div><span>{{ icon('calendar',18) }}</span><p><small>Member since</small><strong>{{ current_user.created_at|localdt('%b %d, %Y') if current_user.created_at else '—' }}</strong></p></div>
+          <div class="ps-account-state"><span aria-hidden="true"></span><strong>{{ account_labels.get(current_user.account_status, current_user.account_status)|title }}</strong></div>
         </div>
-        <div class="ps-name-field"><label for="profile-name">Full name</label><input class="input" id="profile-name" name="full_name" value="{{ profile_name }}" required minlength="2" maxlength="150" autocomplete="name" aria-describedby="profile-name-error"{% if profile_errors.get('full_name') %} aria-invalid="true"{% endif %}><p id="profile-name-error" class="ps-error"{% if profile_errors.get('full_name') %} role="alert"{% endif %}>{{ profile_errors.get('full_name', '') }}</p></div>
       </div>
-      <div class="ps-picture-controls"><label for="profile-picture">Profile picture</label><input id="profile-picture" name="profile_picture" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" aria-describedby="profile-picture-help profile-picture-error"{% if profile_errors.get('profile_picture') %} aria-invalid="true"{% endif %}><p id="profile-picture-help" class="muted">PNG, JPEG, or WebP. Up to 1 MB; 32 to 2048 pixels per side.</p><p id="profile-picture-error" class="ps-error" role="status" data-picture-error>{{ profile_errors.get('profile_picture', '') }}</p>
-        {% if current_user.picture_url %}<label class="ps-remove"><input type="checkbox" name="remove_picture" data-remove-picture>Remove picture and use default avatar</label>{% endif %}
-      </div>
-      <div class="ps-actions"><button class="btn btn-primary" type="submit">Save changes</button><a class="btn btn-outline" href="{{ url_for('core.personal_settings') }}" data-profile-cancel>Cancel</a><p class="muted ps-unsaved" data-profile-unsaved aria-live="polite">{% if profile_errors %}Review the highlighted fields. Select your picture again before saving.{% endif %}</p></div>
-    </form>
-    <dl class="ps-details ps-profile-details">
-      <div><dt>Full name</dt><dd data-profile-name>{{ current_user.full_name or 'Not provided' }}</dd></div>
-      <div><dt>Email address</dt><dd data-profile-email>{{ current_user.email }}</dd></div>
-      <div><dt>Role</dt><dd>{{ 'Admin' if current_user.role == 'admin' else 'Staff' }}</dd></div>
-      <div><dt>Account status</dt><dd>{{ account_labels.get(current_user.account_status, current_user.account_status) }}</dd></div>
-      {% if current_user.username %}<div><dt>Username</dt><dd>{{ current_user.username }}</dd></div>{% endif %}
-      {% if current_user.created_at %}<div><dt>Member since</dt><dd>{{ current_user.created_at|localdt }}</dd></div>{% endif %}
-    </dl>
+    </div>
+    <button class="btn btn-outline ps-edit-profile" type="button" data-open-profile>{{ icon('edit',16) }}<span>Edit profile</span></button>
   </section>
+
+  <dialog class="modal ps-profile-dialog" data-profile-dialog data-profile-errors="{{ 'true' if profile_errors else 'false' }}" aria-labelledby="profile-dialog-title" aria-describedby="profile-dialog-description">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+      <form class="ps-profile-form" method="post" action="{{ url_for('core.update_profile') }}" enctype="multipart/form-data" novalidate data-profile-form data-saved-name="{{ current_user.full_name or '' }}" data-saved-username="{{ current_user.username or '' }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-header"><div><h2 class="modal-title" id="profile-dialog-title">Edit profile</h2><p class="ps-modal-subtitle" id="profile-dialog-description">Update your name, username, and profile photo.</p></div><button class="btn-close" type="button" data-close-profile aria-label="Close"></button></div>
+        <div class="modal-body">
+          {% if profile_errors.get('form') %}<p class="ps-error" role="alert">{{ profile_errors.form }}</p>{% endif %}
+          <div class="ps-photo-row">
+            <div class="ps-avatar-editor">
+              <div data-avatar-original>{% if current_user.picture_url %}<img class="ps-avatar" src="{{ current_user.picture_url }}" alt="Current profile picture" width="72" height="72" referrerpolicy="no-referrer">{% else %}<span class="ps-avatar" aria-label="Default profile avatar">{{ user_initials(current_user) }}</span>{% endif %}</div>
+              <img class="ps-avatar" data-avatar-preview alt="Selected profile picture preview" width="72" height="72" hidden>
+            </div>
+            <div class="ps-photo-actions"><strong>Profile photo</strong><div><button type="button" class="btn btn-outline" data-select-picture>{{ icon('camera',16) }}Change photo</button>{% if current_user.picture_url %}<label class="ps-remove"><input type="checkbox" name="remove_picture" data-remove-picture>Remove photo</label>{% endif %}</div><p class="muted" id="profile-picture-help">PNG, JPEG, or WebP. Up to 1 MB.</p><p class="ps-selected-file" data-selected-file aria-live="polite"></p></div>
+            <input class="ps-picture-file" id="profile-picture" name="profile_picture" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" aria-label="Choose profile photo" aria-describedby="profile-picture-help profile-picture-error"{% if profile_errors.get('profile_picture') %} aria-invalid="true"{% endif %}>
+          </div>
+          <p id="profile-picture-error" class="ps-error" role="status" data-picture-error>{{ profile_errors.get('profile_picture', '') }}</p>
+          <div class="ps-profile-fields">
+            <div class="ps-name-field"><label for="profile-name">Full name</label><input class="input" id="profile-name" name="full_name" value="{{ profile_name }}" required minlength="2" maxlength="150" autocomplete="name" aria-describedby="profile-name-error"{% if profile_errors.get('full_name') %} aria-invalid="true"{% endif %}><p id="profile-name-error" class="ps-error"{% if profile_errors.get('full_name') %} role="alert"{% endif %}>{{ profile_errors.get('full_name', '') }}</p></div>
+            <div class="ps-name-field ps-username-field"><label for="profile-username">Username</label><input class="input" id="profile-username" name="username" value="{{ profile_username }}" minlength="3" maxlength="40" pattern="[a-z0-9][a-z0-9._-]{2,39}" autocomplete="username" aria-describedby="profile-username-help profile-username-error"{% if profile_errors.get('username') %} aria-invalid="true"{% endif %}><small class="muted" id="profile-username-help">Optional. Use 3–40 characters: lowercase letters, numbers, dots, hyphens, or underscores. You can sign in with your username or email.</small><p class="ps-error" id="profile-username-error"{% if profile_errors.get('username') %} role="alert"{% endif %}>{{ profile_errors.get('username', '') }}</p></div>
+          </div>
+        </div>
+        <div class="modal-footer ps-profile-footer"><p class="muted ps-unsaved" data-profile-unsaved aria-live="polite">{% if profile_errors %}Review the highlighted fields.{% endif %}</p><div><button class="btn btn-outline" type="button" data-cancel-profile>Cancel</button><button class="btn btn-primary" type="submit">Save changes</button></div></div>
+      </form>
+    </div></div>
+  </dialog>
   <div class="ps-preferences-grid">
   {% set idv = idv_summary() %}
   <section class="card ps-card" aria-labelledby="verification-heading"{% if idv %} data-idv-status="{{ idv.status }}" data-idv-can-start="{{ 'true' if idv.can_start else 'false' }}"{% endif %}>
-    <div class="ps-section-heading"><span class="ps-section-icon">{{ icon('check',20) }}</span><div><h2 id="verification-heading">Identity verification</h2><p class="muted">Your current verification status and available actions.</p></div></div>
+    <div class="ps-section-heading"><span class="ps-section-icon">{{ icon('shield-check',24) }}</span><div><h2 id="verification-heading">Identity verification</h2><p class="muted">Verify your identity to secure your account access.</p></div></div>
     {% if idv %}
       <div class="ps-verification"><span class="badge badge-{{ idv.ui.badge }}">{{ idv.ui.label[:1]|upper ~ idv.ui.label[1:] }}</span><h3>{{ idv.ui.headline }}</h3><p>{{ idv.ui.body }}</p></div>
       {% if idv.hint %}<p class="ps-feedback">{{ idv.hint }}</p>{% endif %}
@@ -45,7 +62,7 @@
       <div class="ps-actions">
         {% if idv.can_start %}<a class="btn btn-primary" href="{{ url_for('identity.start') }}">{{ idv.ui.start_label[:1]|upper ~ idv.ui.start_label[1:] }}</a>{% endif %}
         {% if idv.can_refresh %}<form method="post" action="{{ url_for('identity.refresh') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-outline" type="submit">Check status</button></form>{% endif %}
-        <a class="btn btn-outline" href="{{ url_for('identity.index') }}">View verification details</a>
+        <a class="btn btn-outline" href="{{ url_for('identity.index') }}">{{ icon('eye',16) }}View verification details</a>
       </div>
     {% else %}<p class="muted">Identity verification is not enabled for this installation.</p>{% endif %}
   </section>
@@ -59,12 +76,26 @@
     <noscript><p class="muted">Enable JavaScript to change your theme.</p></noscript>
   </section>
   </div>
+  <div class="ps-security-grid">
   <section class="card ps-card ps-security" aria-labelledby="security-heading">
-    <div class="ps-section-heading"><span class="ps-section-icon">{{ icon('settings',20) }}</span><div><h2 id="security-heading">Account &amp; security</h2><p class="muted">Sign-in activity and account access.</p></div></div>
-    <dl class="ps-details"><div><dt>Last sign-in</dt><dd>{{ current_user.last_login_at|localdt if current_user.last_login_at else 'Not recorded' }}</dd></div></dl>
-    <p class="muted">For changes to your sign-in credentials, contact your administrator.</p>
-    <form method="post" action="{{ url_for('auth.logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-outline" type="submit">{{ icon('logout',16) }}Logout</button></form>
+    <div class="ps-section-heading"><span class="ps-section-icon">{{ icon('lock-keyhole',24) }}</span><div><h2 id="security-heading">Account &amp; security</h2><p class="muted">Sign-in activity and account access.</p></div></div>
+    <dl class="ps-details ps-last-signin"><div><dt>{{ icon('clock',18) }}Last sign-in</dt><dd>{{ current_user.last_login_at|localdt if current_user.last_login_at else 'Not recorded' }}</dd></div></dl>
+    <p class="muted">For changes to your account access, contact your administrator.</p>
   </section>
+  <section class="card ps-card ps-password-card" aria-labelledby="password-heading">
+    <div class="ps-section-heading"><span class="ps-section-icon">{{ icon('key-round',24) }}</span><div><h2 id="password-heading">Update password</h2><p class="muted">Change your password to keep your account secure.</p></div></div>
+    {% if password_available %}
+    <form class="ps-password-form" method="post" action="{{ url_for('core.update_password') }}" data-password-form>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if password_errors.get('form') %}<p class="ps-error" role="alert">{{ password_errors.form }}</p>{% endif %}
+      {% for field, label, autocomplete in [('current_password','Current Password','current-password'),('new_password','New Password','new-password'),('confirm_password','Confirm New Password','new-password')] %}
+      <div class="ps-password-field"><label for="{{ field }}">{{ label }} <span aria-hidden="true">*</span></label><div class="ps-password-input"><input class="input" id="{{ field }}" name="{{ field }}" type="password" required minlength="12" maxlength="256" autocomplete="{{ autocomplete }}" aria-describedby="{{ field }}-error"{% if password_errors.get(field) %} aria-invalid="true"{% endif %}><button class="ps-password-visibility" type="button" aria-label="Show {{ label|lower }}" aria-pressed="false" data-password-toggle><span data-eye-open>{{ icon('eye',16) }}</span><span data-eye-closed hidden>{{ icon('eye-off',16) }}</span></button></div><p class="ps-error" id="{{ field }}-error"{% if password_errors.get(field) %} role="alert"{% endif %}>{{ password_errors.get(field, '') }}</p></div>
+      {% endfor %}
+      <div class="ps-password-actions"><button class="btn btn-outline" type="reset">Cancel</button><button class="btn btn-primary" type="submit">{{ icon('lock',16) }}Update Password</button></div>
+    </form>
+    {% else %}<p class="ps-password-unavailable">Password changes for this account are managed by your sign-in provider or administrator.</p>{% endif %}
+  </section>
+  </div>
 </div>
 {% endblock %}
 

@@ -1,5 +1,8 @@
 """Dashboard routes: the Admin Dashboard and the Staff Dashboard."""
 
+from datetime import timedelta
+from decimal import Decimal, ROUND_HALF_UP
+
 from flask import abort, jsonify, make_response, render_template, request, url_for
 from flask_login import current_user, login_required
 from sqlalchemy.orm import joinedload, selectinload
@@ -26,17 +29,83 @@ def _admin_data(strict=False):
         error = str(exc)
         start, end, filters = reporting_period({})
     today = shop_today()
-    stats = dashboard_stats(period_bounds(start, end))
-    charts = get_chart_data((end - start).days + 1, end, stats["counts"])
+    current_bounds = period_bounds(start, end)
+    stats = dashboard_stats(current_bounds)
+    charts = get_chart_data((end - start).days + 1, end, stats["counts"], status_bounds=current_bounds)
+    current_customers = db.session.scalar(
+        db.select(db.func.count(Customer.id)).where(Customer.created_at >= current_bounds[0], Customer.created_at < current_bounds[1])
+    ) or 0
+    _, current_balance = outstanding_summary(*current_bounds)
+    overall = filters["days"] == "overall"
+    if overall:
+        trends = {key: _trend(value, None, overall=True) for key, value in {
+            "orders_created": charts["summary"]["orders"], "new_customers": current_customers,
+            "revenue": charts["summary"]["revenue"],
+        }.items()}
+    else:
+        duration = (end - start).days + 1
+        if start.toordinal() <= duration:
+            trends = {key: _trend(value, None) for key, value in {
+                "orders_created": charts["summary"]["orders"], "new_customers": current_customers,
+                "revenue": charts["summary"]["revenue"],
+            }.items()}
+        else:
+            previous_end = start - timedelta(days=1)
+            previous_start = previous_end - timedelta(days=duration - 1)
+            previous_bounds = period_bounds(previous_start, previous_end)
+            previous_orders = db.session.scalar(
+                db.select(db.func.count(Order.id)).where(Order.created_at >= previous_bounds[0], Order.created_at < previous_bounds[1])
+            ) or 0
+            previous_customers = db.session.scalar(
+                db.select(db.func.count(Customer.id)).where(Customer.created_at >= previous_bounds[0], Customer.created_at < previous_bounds[1])
+            ) or 0
+            previous_revenue = collections_total(*previous_bounds)
+            trends = {
+                "orders_created": _trend(charts["summary"]["orders"], previous_orders, previous_start, previous_end),
+                "new_customers": _trend(current_customers, previous_customers, previous_start, previous_end),
+                "revenue": _trend(charts["summary"]["revenue"], previous_revenue, previous_start, previous_end,
+                                  ambiguous=charts["summary"]["revenue"] < 0 or previous_revenue < 0),
+            }
     return dict(
         admin_area=True, dashboard_title="Admin Dashboard",
         dashboard_description="Business overview, performance, and analytics.",
-        stats=stats, charts=charts, periods=PERIODS, period=filters, period_error=error,
+        stats=stats, charts=charts, periods=(*PERIODS, "overall"), period=filters, period_error=error,
         period_start=start.isoformat(), period_end=end.isoformat(), today=today.isoformat(),
-        collected_today=collections_total(*period_bounds(today, today)),
-        customer_count=db.session.scalar(db.select(db.func.count(Customer.id))),
+        period_customer_count=int(current_customers),
+        period_balance=current_balance, metric_trends=trends,
         order_status=OrderStatus,
     )
+
+
+def _trend(current, previous, previous_start=None, previous_end=None, *, overall=False, ambiguous=False):
+    """Describe a real period comparison. Directions always follow the numeric change."""
+    if overall:
+        return {"direction": "none", "tone": "neutral", "label": "All-time total",
+                "caption": "", "detail": "No previous all-time comparison"}
+    if previous is None:
+        return {"direction": "none", "tone": "neutral", "label": "Insufficient comparison data",
+                "caption": "Insufficient comparison data", "detail": ""}
+    current_value, previous_value = Decimal(str(current)), Decimal(str(previous))
+    detail = f"Compared with {previous_start.isoformat()} – {previous_end.isoformat()}"
+    if previous_value == 0:
+        if current_value == 0:
+            return {"direction": "flat", "tone": "neutral", "label": "No change",
+                    "caption": "vs. previous period", "detail": detail}
+        direction = "up" if current_value > 0 else "down"
+        tone = "neutral" if ambiguous else ("positive" if direction == "up" else "negative")
+        return {"direction": direction, "tone": tone, "label": "New" if current_value > 0 else "No prior baseline",
+                "caption": "No prior baseline", "detail": detail}
+    change = ((current_value - previous_value) / abs(previous_value) * Decimal("100")).quantize(
+        Decimal("0.1"), rounding=ROUND_HALF_UP
+    )
+    if change == 0:
+        direction, tone, label = "flat", "neutral", "No change"
+    else:
+        direction = "up" if change > 0 else "down"
+        tone = "neutral" if ambiguous else ("positive" if direction == "up" else "negative")
+        label = f"{'+' if change > 0 else '−'}{abs(change):.1f}%"
+    return {"direction": direction, "tone": tone, "label": label,
+            "caption": "vs. previous period", "detail": detail}
 
 
 def _render(admin_area: bool):
@@ -122,6 +191,7 @@ def records(metric):
     term = request.args.get("q", "").strip()[:150]
     status = request.args.get("status", "")
     service = request.args.get("service", "").strip()[:200]
+    balance_scope = request.args.get("balance_scope") if metric == "balance" else None
     default_sort = "oldest" if metric == "waiting" else "newest"
     sort = request.args.get("sort", default_sort)
     if sort not in ("newest", "oldest"):
@@ -168,7 +238,7 @@ def records(metric):
         payment_options = list(PaymentStatus.LABELS.items())
         laundry = request.args.get("laundry", "")
         payment = request.args.get("payment", "")
-        if metric not in ("status", "waiting"):
+        if metric not in ("status", "waiting", "pending"):
             filters.append(("laundry", "Laundry status", laundry_options))
             if laundry in dict(laundry_options):
                 selected["laundry"] = laundry
@@ -201,8 +271,16 @@ def records(metric):
             ).exists()
             query = query.where(Order.created_at >= first, Order.created_at < last, matching)
         elif metric == "status" and status in OrderStatus.FLOW:
-            title, context = OrderStatus.LABELS[status], "Current order status · all dates"
+            chart_period = request.args.get("created_scope") == "period"
+            title = OrderStatus.LABELS[status]
+            context = ("Current status · orders created during selected period" if chart_period
+                       else "Current order status · all dates")
             query = query.where(Order.status == status)
+            if chart_period:
+                query = query.where(Order.created_at >= first, Order.created_at < last)
+        elif metric == "pending":
+            title, context = "Pending Processing", "Current pending status · all dates"
+            query = query.where(Order.status.in_((OrderStatus.RECEIVED, OrderStatus.PENDING)))
         elif metric == "awaiting":
             title, context = "Awaiting Receipt Confirmation", "Current orders · all dates"
             query = query.where(Order.received_at.is_(None))
@@ -210,6 +288,9 @@ def records(metric):
             title, context = "Outstanding Balance", "Current unpaid balances · all dates"
             outstanding = orders_by_payment_status().with_only_columns(Order.id).order_by(None)
             query = query.where(Order.id.in_(outstanding))
+            if balance_scope == "period":
+                title, context = "Outstanding Balance", "Current balances · orders created during selected period"
+                query = query.where(Order.created_at >= first, Order.created_at < last)
         else:
             abort(404)
         if waiting_by_id is None:
@@ -220,6 +301,10 @@ def records(metric):
     page = db.paginate(query, page=max(1, request.args.get("page", 1, type=int)),
                        per_page=per_page, error_out=False)
     base_args = {**period, "metric": metric, "status": status, "service": service}
+    if metric == "status" and request.args.get("created_scope") == "period":
+        base_args["created_scope"] = "period"
+    if balance_scope == "period":
+        base_args["balance_scope"] = balance_scope
     dashboard_period = period
     if "dashboard_days" in request.args:
         try:
@@ -235,7 +320,7 @@ def records(metric):
         if payment_view:
             amount = collections_total(first, last)
         elif metric == "balance":
-            amount = outstanding_summary()[1]
+            amount = outstanding_summary(first, last)[1] if balance_scope == "period" else outstanding_summary()[1]
     return render_template(
         "dashboard/records.html", title=title, context=context, pagination=page, args=page_args,
         dash_url=url_for("dashboard.admin_dashboard", **dashboard_period),

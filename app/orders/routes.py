@@ -149,6 +149,7 @@ def customers():
     # Approved customer-directory integration: stable paging and existing ledger eligibility.
     dashboard_range = None
     dashboard_args = {}
+    new_customers_only = request.args.get("scope") == "created"
     if "dashboard_days" in request.args:
         from app.analytics.charts import reporting_period
 
@@ -160,6 +161,8 @@ def customers():
             abort(400, str(exc))
         dashboard_range = (start, end)
         dashboard_args = {f"dashboard_{key}": value for key, value in period.items()}
+        if new_customers_only:
+            dashboard_args["scope"] = "created"
     sort = "za" if dashboard_args and request.args.get("sort") == "za" else "az"
     page_sizes = (services.PAGE_SIZE, 30, 60)
     per_page = request.args.get("per_page", services.PAGE_SIZE, type=int) if dashboard_args else services.PAGE_SIZE
@@ -169,6 +172,11 @@ def customers():
     if customer_filter not in ("all", "owing", "settled"):
         customer_filter = "all"
     q = db.select(Customer).order_by(Customer.full_name.desc() if sort == "za" else Customer.full_name, Customer.id)
+    if new_customers_only and dashboard_range:
+        from app.analytics.charts import period_bounds
+
+        created_start, created_end = period_bounds(*dashboard_range)
+        q = q.where(Customer.created_at >= created_start, Customer.created_at < created_end)
     if term:
         like = f"%{services._like_escape(term)}%"
         q = q.where(Customer.full_name.ilike(like, escape="\\") | Customer.contact_number.like(like))
