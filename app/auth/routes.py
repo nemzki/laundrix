@@ -21,7 +21,7 @@ from flask_login import (
 
 from app.auth import bp
 from app.auth.credentials import authenticate, establish_session
-from app.auth.password_reset import complete_reset, request_reset, user_from_token
+from app.auth import password_reset as pwreset
 from app.auth.services import authorize_google_user
 from app.extensions import db, limiter, oauth
 from app.models import Role
@@ -75,7 +75,7 @@ def login():
 
 
 def _no_store(response):
-    """Reset pages carry a secret in the URL: keep them out of browser and proxy caches."""
+    """Reset pages are personal: keep them out of browser and proxy caches."""
     response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -83,51 +83,48 @@ def _no_store(response):
 @bp.route("/forgot-password", methods=["GET", "POST"])
 @limiter.limit("5 per minute; 15 per hour", methods=["POST"])
 def forgot_password():
-    """Ask for a password-reset link. The answer is identical whether or not the account exists."""
+    """Start a password reset: the person proves they own the account by choosing its Google account."""
     if current_user.is_authenticated:
         return redirect(url_for("auth.login"))
 
     if request.method == "POST":
-        identifier = request.form.get("identifier", "").strip()
-        if not identifier:
-            flash("Enter your username or email.", "error")
-            return render_template("auth/forgot_password.html"), 400
-        try:
-            request_reset(identifier)
-        except SQLAlchemyError as exc:
-            db.session.rollback()
-            current_app.logger.error("Password reset request failed (%s)", type(exc).__name__)
-        return _no_store(current_app.make_response(
-            render_template("auth/forgot_password.html", sent=True)))
+        pwreset.clear_reset_session()
+        session[pwreset.PENDING_KEY] = True          # the shared Google callback finishes it as a reset
+        return oauth.google.authorize_redirect(
+            url_for("auth.callback", _external=True),
+            prompt="select_account",
+        )
 
-    return render_template("auth/forgot_password.html")
+    return _no_store(current_app.make_response(render_template("auth/forgot_password.html")))
 
 
-@bp.route("/reset-password/<token>", methods=["GET", "POST"])
+@bp.route("/reset-password", methods=["GET", "POST"])
 @limiter.limit("10 per minute; 30 per hour", methods=["POST"])
-def reset_password(token):
-    """Choose a new password using a link issued by an administrator."""
+def reset_password():
+    """Choose a new password. Only reachable right after verifying with Google."""
     if current_user.is_authenticated:
         return redirect(url_for("auth.login"))
 
-    user = user_from_token(token)
+    user = pwreset.verified_user()
     if user is None:
-        return _no_store(current_app.make_response(
-            (render_template("auth/reset_password.html", invalid=True), 400)))
+        pwreset.clear_reset_session()
+        flash("Please verify with Google first. Your verification may have expired.", "error")
+        return redirect(url_for("auth.forgot_password"))
 
     if request.method == "POST":
-        error = complete_reset(
+        error = pwreset.complete_reset(
             user, request.form.get("password", "")[:256], request.form.get("confirm_password", "")[:256]
         )
         if error:
             flash(error, "error")
             return _no_store(current_app.make_response(
-                (render_template("auth/reset_password.html", token=token), 400)))
+                (render_template("auth/reset_password.html", account_email=user.email), 400)))
+        pwreset.clear_reset_session()
         flash("Your password has been reset. Sign in with your new password.", "success")
         return redirect(url_for("auth.login"))
 
-    return _no_store(current_app.make_response(render_template("auth/reset_password.html", token=token)))
-
+    return _no_store(current_app.make_response(
+        render_template("auth/reset_password.html", account_email=user.email)))
 
 
 @bp.route("/face-login", methods=["POST"])
@@ -257,14 +254,25 @@ def callback():
 
     Reads the Google profile, checks the account is allowed, clears the old session (prevents session
     fixation), signs the user in and redirects to their dashboard. Failures flash an error and return to login."""
+    reset_mode = bool(session.pop(pwreset.PENDING_KEY, False))   # started from "Forgot password?"
+
     try:
         token = oauth.google.authorize_access_token()
     except OAuthError as exc:
         current_app.logger.warning("Google OAuth error: %s", exc)
-        flash("Google sign-in failed. Please try again.", "error")
-        return redirect(url_for("auth.login"))
+        flash("Google verification failed. Please try again." if reset_mode
+              else "Google sign-in failed. Please try again.", "error")
+        return redirect(url_for("auth.forgot_password" if reset_mode else "auth.login"))
 
     userinfo = token.get("userinfo") or {}
+
+    if reset_mode:
+        # Password reset: prove ownership only. Nobody is signed in by this.
+        if not pwreset.verify_from_google(userinfo):
+            flash(pwreset.DENIED, "error")
+            return redirect(url_for("auth.forgot_password"))
+        return redirect(url_for("auth.reset_password"))
+
     user, error = authorize_google_user(userinfo)
 
     if error:

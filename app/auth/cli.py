@@ -1,9 +1,8 @@
-"""Command-line commands for administrator accounts (bootstrap-admin, rotate-admin-password, reset-password-link)."""
+"""Command-line commands for administrator accounts (bootstrap-admin, rotate-admin-password)."""
 
 import click
 
 from app.auth import bootstrap
-from app.auth.password_reset import eligible, issue_link
 from app.extensions import db
 from app.models import Role, User
 
@@ -50,20 +49,3 @@ def register_auth_commands(app):
             raise SystemExit(1)
         click.secho(f"Password set for '{user.username or user.email}'.", fg="green")
         click.echo("Sign in at /auth/admin with this email or username and the new password.")
-
-    @app.cli.command("reset-password-link")
-    @click.argument("identifier")
-    def reset_password_link(identifier):
-        """Print a one-time password-reset link for an administrator or staff member.
-
-        IDENTIFIER is the person's email or username. Give them the link yourself (it works once and
-        expires after PASSWORD_RESET_MAX_AGE_MINUTES). Nothing is e-mailed."""
-        ident = (identifier or "").strip().lower()
-        column = User.email if "@" in ident else User.username
-        user = db.session.execute(db.select(User).where(column == ident)).scalar_one_or_none() if ident else None
-        if user is None or not eligible(user):
-            click.secho("No active account with a password matches that email or username.", fg="red")
-            raise SystemExit(1)
-        click.echo(issue_link(user))
-        click.secho(f"Link for {user.email}: single use, expires in "
-                    f"{app.config['PASSWORD_RESET_MAX_AGE_MINUTES']} minutes.", fg="green")
