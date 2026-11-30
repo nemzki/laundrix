@@ -1,4 +1,4 @@
-"""Sign-in routes: login page, Google OAuth, face login, callback and logout."""
+"""Sign-in routes: login page, forgot password, Google OAuth, face login, callback and logout."""
 
 from sqlalchemy.exc import SQLAlchemyError
 from authlib.integrations.base_client.errors import OAuthError
@@ -21,6 +21,7 @@ from flask_login import (
 
 from app.auth import bp
 from app.auth.credentials import authenticate, establish_session
+from app.auth.password_reset import complete_reset, request_reset, user_from_token
 from app.auth.services import authorize_google_user
 from app.extensions import db, limiter, oauth
 from app.models import Role
@@ -71,6 +72,62 @@ def login():
         return redirect(url_for(endpoint))
 
     return render_template("auth/login.html")
+
+
+def _no_store(response):
+    """Reset pages carry a secret in the URL: keep them out of browser and proxy caches."""
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@bp.route("/forgot-password", methods=["GET", "POST"])
+@limiter.limit("5 per minute; 15 per hour", methods=["POST"])
+def forgot_password():
+    """Ask for a password-reset link. The answer is identical whether or not the account exists."""
+    if current_user.is_authenticated:
+        return redirect(url_for("auth.login"))
+
+    if request.method == "POST":
+        identifier = request.form.get("identifier", "").strip()
+        if not identifier:
+            flash("Enter your username or email.", "error")
+            return render_template("auth/forgot_password.html"), 400
+        try:
+            request_reset(identifier)
+        except SQLAlchemyError as exc:
+            db.session.rollback()
+            current_app.logger.error("Password reset request failed (%s)", type(exc).__name__)
+        return _no_store(current_app.make_response(
+            render_template("auth/forgot_password.html", sent=True)))
+
+    return render_template("auth/forgot_password.html")
+
+
+@bp.route("/reset-password/<token>", methods=["GET", "POST"])
+@limiter.limit("10 per minute; 30 per hour", methods=["POST"])
+def reset_password(token):
+    """Choose a new password using a link issued by an administrator."""
+    if current_user.is_authenticated:
+        return redirect(url_for("auth.login"))
+
+    user = user_from_token(token)
+    if user is None:
+        return _no_store(current_app.make_response(
+            (render_template("auth/reset_password.html", invalid=True), 400)))
+
+    if request.method == "POST":
+        error = complete_reset(
+            user, request.form.get("password", "")[:256], request.form.get("confirm_password", "")[:256]
+        )
+        if error:
+            flash(error, "error")
+            return _no_store(current_app.make_response(
+                (render_template("auth/reset_password.html", token=token), 400)))
+        flash("Your password has been reset. Sign in with your new password.", "success")
+        return redirect(url_for("auth.login"))
+
+    return _no_store(current_app.make_response(render_template("auth/reset_password.html", token=token)))
+
 
 
 @bp.route("/face-login", methods=["POST"])

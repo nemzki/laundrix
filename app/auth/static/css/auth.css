@@ -211,6 +211,47 @@
   line-height: 1.45;
 }
 
+/* Forgot / reset password */
+.lx-auth__forgot {
+  margin-top: 0.5rem;
+  text-align: right;
+  font-size: 0.8125rem;
+}
+.lx-auth__forgot a,
+.lx-auth__back a {
+  color: var(--lx-primary-hover);
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: 6px;
+}
+.lx-auth__forgot a:hover,
+.lx-auth__back a:hover { text-decoration: underline; }
+.lx-auth__forgot a:focus-visible,
+.lx-auth__back a:focus-visible {
+  outline: none;
+  box-shadow: var(--lx-focus-ring);
+}
+.lx-auth__back {
+  margin: 1.25rem 0 0;
+  text-align: center;
+  font-size: 0.875rem;
+}
+.lx-auth__notice {
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--lx-border);
+  border-radius: 12px;
+  background: var(--lx-primary-soft);
+  color: var(--lx-navy);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.lx-auth__hint {
+  margin: 0.4rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--lx-muted);
+}
+
 /* Legacy admin_login.html compatibility */
 .auth-card {
   width: min(100%, 400px);

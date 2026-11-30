@@ -113,6 +113,9 @@ class BaseConfig:
     STAFF_LOGIN_WINDOW_SECONDS = int(os.getenv("STAFF_LOGIN_WINDOW_SECONDS", "600"))
     STAFF_ENROLL_TOKEN_HOURS = int(os.getenv("STAFF_ENROLL_TOKEN_HOURS", "24"))
 
+    # --- Forgot password: how long an administrator-issued reset link stays valid ---
+    PASSWORD_RESET_MAX_AGE_MINUTES = int(os.getenv("PASSWORD_RESET_MAX_AGE_MINUTES", "30"))
+
     # --- SMS notifications (UniSMS). Off by default; the secret is read only on the server. ---
     SMS_ENABLED = _bool("SMS_ENABLED", False)
     UNISMS_API_BASE_URL = (os.getenv("UNISMS_API_BASE_URL") or "https://unismsapi.com/api").strip().rstrip("/")
