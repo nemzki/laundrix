@@ -35,7 +35,7 @@ for (const width of [320, 390, 768, 1440]) {
     for (const [index, box] of boxes.entries()) {
       expect(box.width).toBe(Math.min(360, width - 32))
       expect(box.right <= width - 16).toBe(true)
-      if (width < 768) expect(box.x + box.width / 2).toBeCloseTo(width / 2, 0)
+      if (width < 768) expect(box.y).toBeGreaterThan(16)
       if (index) expect(box.y - boxes[index - 1].bottom).toBe(8)
       await expect(cards.nth(index).locator(`.lucide-${icons[index]}`)).toBeVisible()
     }

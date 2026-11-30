@@ -22,6 +22,14 @@
   color: var(--lx-navy);
 }
 
+/* Keep the Staff operations heading aligned with the shared Admin dashboard sections. */
+.lx-dash:not(.lx-dash--admin) .dashboard-group-heading { display: flex; align-items: center; gap: 10px; margin-bottom: 0.7rem; }
+.lx-dash:not(.lx-dash--admin) .dashboard-group-heading h2 { margin: 0; color: var(--lx-navy); font-size: 1rem; line-height: 1.4; font-weight: 600; }
+.lx-dash:not(.lx-dash--admin) .dashboard-group-heading > div { display: flex; align-items: center; min-height: 32px; }
+.lx-dash:not(.lx-dash--admin) .dashboard-group-icon { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 9px; background: var(--lx-primary-soft); color: var(--lx-primary); }
+.lx-dash:not(.lx-dash--admin) .dashboard-group-icon svg { display: block; width: 18px; height: 18px; }
+.lx-dash:not(.lx-dash--admin) .lx-dash__group { display: grid; gap: 16px; }
+
 /* Layout and containers. Arrange the main regions and control the space between them. */
 .lx-dash__kpi-grid {
   display: grid;

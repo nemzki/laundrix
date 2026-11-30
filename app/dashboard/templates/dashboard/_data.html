@@ -31,8 +31,7 @@
     dict(key='processing', label='Processing', value=stats.processing|string, group='Daily Operations', icon='processing'),
     dict(key='ready', label='Ready for Pickup', value=stats.ready|string, group='Daily Operations', icon='ready'),
     dict(key='awaiting_receipt', label='Awaiting Receipt Confirmation', value=stats.awaiting_receipt|string, group='Daily Operations', icon='alert'),
-    dict(key='owing_count', label='Orders With Balance', value=stats.owing_count|string, group='Daily Operations', icon='receipt'),
-    dict(key='owing_total', label='Outstanding Balance', value=stats.owing_total|peso, group='Daily Operations', icon='wallet')
+    dict(key='owing_count', label='Orders With Balance', value=stats.owing_count|string, group='Daily Operations', icon='receipt')
   ] %}
 {% endif %}
 {% for o in stats.recent %}
@@ -60,6 +59,7 @@
   user=dict(name=current_user.full_name or current_user.email, picture=current_user.picture_url or '',
     initials=user_initials(current_user)|trim, label='Admin' if admin_area else 'Staff'),
   metrics=view.metrics, recent=view.recent, popular=view.popular, navigation=view.groups,
+  group_details=({ 'Daily Operations': dict(icon='orders', description='') } if not admin_area else {}),
   refresh_url=url_for('dashboard.admin_data' if admin_area else 'dashboard.staff_data'),
   urls=dict(home=url_for('dashboard.index'), newOrder=url_for('orders.new_order'), orders=url_for('orders.index'),
     customers=url_for('orders.customers') if admin_area else url_for('payments.outstanding'),

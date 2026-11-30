@@ -32,9 +32,19 @@
 .lx-react.lx-dashboard .dashboard-popular li span:last-child { padding: 3px 8px; border-radius: 6px; background: var(--lx-paint-muted, #f1f5f9); color: var(--lx-paint-secondary, #475569); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
 .lx-react.lx-dashboard .dashboard-empty { padding: 24px 16px; font-size: 13px; }
 
-/* Staff keeps a single daily grid. Equal rows keep the cards aligned when a label wraps. */
+/* Staff keeps equally sized KPI cards aligned when labels wrap. */
 .lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-metrics { grid-auto-rows: 1fr; }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-group { gap: 16px; }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-group-heading { display: flex; align-items: center; gap: 10px; }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-group-heading h2 { margin: 0; color: var(--foreground); font-size: 16px; line-height: 22px; font-weight: 600; }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-group-heading > div { display: flex; align-items: center; min-height: 32px; }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-group-icon { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 9px; color: var(--primary); background: var(--accent); }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-group-icon svg { display: block; width: 18px; height: 18px; }
 
 @media (max-width: 1023px) {
   .lx-react.lx-dashboard .dashboard-metrics { grid-template-columns: minmax(0, 1fr); }
+  .lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 767px) {
+  .lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-metrics { grid-template-columns: minmax(0, 1fr); }
 }

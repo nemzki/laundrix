@@ -17,7 +17,7 @@
 {% macro render_metrics(group, metrics, tones, details=none) %}
   <div class="lx-dash__group">
     {% if details %}
-    <header class="dashboard-group-heading"><span class="dashboard-group-icon" data-icon="{{ details.icon }}">{{ metric_icon(details.icon) }}</span><div><h2>{{ group }}</h2><p>{{ details.description }}</p></div></header>
+    <header class="dashboard-group-heading"><span class="dashboard-group-icon" data-icon="{{ details.icon }}">{{ metric_icon(details.icon) }}</span><div><h2>{{ group }}</h2>{% if details.description %}<p>{{ details.description }}</p>{% endif %}</div></header>
     {% else %}<h2 class="lx-dash__group-title">{{ group }}</h2>{% endif %}
     <div class="lx-dash__kpi-grid lx-dash__kpi-grid--3">
       {% for metric in metrics %}
@@ -46,7 +46,7 @@
     {{ render_metrics(group, dashboard_data.metrics|selectattr('group', 'equalto', group), tones, dashboard_data.group_details[group]) }}
   {% endfor %}
 {% else %}
-  {{ render_metrics('Daily Operations', dashboard_data.metrics, tones) }}
+  {{ render_metrics('Daily Operations', dashboard_data.metrics, tones, dashboard_data.group_details['Daily Operations']) }}
 {% endif %}
 
   <div class="lx-dash__panels lx-dash__panels--single">

@@ -25,6 +25,13 @@
   var quoteRevision = 0;
   var quoteTimer;
   var lockedControls = [];
+  var lastReviewQuote = null;
+  var activeReviewEdit = null;
+  var reviewEditSnapshot = null;
+  var reviewEditNodes = [];
+  var reviewDialog = document.getElementById("review-edit-dialog");
+  var reviewEditBody = document.getElementById("review-edit-body");
+  var reviewEditError = document.getElementById("review-edit-errors");
 
   var $ = function (sel, ctx) { return (ctx || root).querySelector(sel); };
   var $$ = function (sel, ctx) { return Array.prototype.slice.call((ctx || root).querySelectorAll(sel)); };
@@ -565,6 +572,7 @@
   /* Store the quoted total and use it to update the on-screen summary. */
   // LAYOUT: Replace estimates with confirmed server prices
   function acceptQuote(data) {
+    lastReviewQuote = data;
     localEstimates = {};
     sideQuote = data.lines;
     dueRaw = data.total_raw;
@@ -576,6 +584,177 @@
       if (target) { target.textContent = line.line_total; target.removeAttribute("data-estimated"); target.setAttribute("aria-label", line.name + " line total " + line.line_total); }
     });
     renderSide();
+  }
+
+  // Review editors temporarily move the existing wizard controls into a native
+  // dialog. This keeps one source of truth and preserves the wizard's handlers.
+  function captureReviewDraft() {
+    var controls = $$('input, textarea, select').map(function (node) {
+      return {
+        id: node.id || "", detail: node.dataset.detail || "", kind: node.dataset.kind || "",
+        dataId: node.dataset.id || "", payMethod: node.dataset.payMethod || "",
+        payAmount: node.dataset.payAmount || "", payRef: node.dataset.payRef || "", payNotes: node.dataset.payNotes || "",
+        extraId: node.closest(".extra") ? node.closest(".extra").dataset.id : "",
+        name: node.name || "", nameValue: node.value, value: node.value,
+        checked: typeof node.checked === "boolean" ? node.checked : null,
+        auto: node.dataset.auto
+      };
+    });
+    return {
+      controls: controls, mode: custMode, customer: customer ? Object.assign({}, customer) : null,
+      duplicate: confirmDuplicate, quote: lastReviewQuote
+    };
+  }
+
+  function findDraftControl(saved) {
+    var nodes = $$('input, textarea, select');
+    return nodes.find(function (node) {
+      if (saved.id && node.id === saved.id) return true;
+      if (saved.detail && node.dataset.detail === saved.detail) return true;
+      if (saved.kind && node.dataset.kind === saved.kind && node.dataset.id === saved.dataId) return true;
+      if (saved.payMethod && node.dataset.payMethod === saved.payMethod) return true;
+      if (saved.payAmount && node.dataset.payAmount === saved.payAmount) return true;
+      if (saved.payRef && node.dataset.payRef === saved.payRef) return true;
+      if (saved.payNotes && node.dataset.payNotes === saved.payNotes) return true;
+      if (saved.extraId && node.closest(".extra") && node.closest(".extra").dataset.id === saved.extraId && node.name === saved.name && node.value === saved.nameValue) return true;
+      return !saved.id && !saved.detail && !saved.kind && !saved.payMethod && !saved.payAmount && !saved.payRef && !saved.payNotes && !saved.extraId && saved.name && node.name === saved.name && node.value === saved.nameValue;
+    });
+  }
+
+  function restoreReviewDraft(snapshot) {
+    if (!snapshot) return;
+    setMode(snapshot.mode);
+    customer = snapshot.customer ? Object.assign({}, snapshot.customer) : null;
+    confirmDuplicate = snapshot.duplicate;
+    snapshot.controls.forEach(function (saved) {
+      if (saved.detail && saved.detail.indexOf(":") > -1) return;
+      var node = findDraftControl(saved);
+      if (!node) return;
+      if (saved.checked !== null) node.checked = saved.checked;
+      else node.value = saved.value;
+      if (saved.auto !== undefined) node.dataset.auto = saved.auto;
+    });
+    if (custMode === "existing" && customer) {
+      var picked = $("#cust-picked");
+      picked.textContent = "Selected: " + customer.full_name + " (" + customer.contact_number + ")";
+      picked.hidden = false;
+    } else if (!customer) { $("#cust-picked").hidden = true; }
+    refreshCompatibility();
+    buildDetails();
+    snapshot.controls.forEach(function (saved) {
+      if (!saved.detail || saved.detail.indexOf(":") === -1) return;
+      var node = findDraftControl(saved);
+      if (node) node.value = saved.value;
+    });
+    $$(".extra").forEach(function (x) {
+      var selected = $("input[type=radio]:checked", x), qty = $("[data-extra-qty]", x);
+      if (qty) qty.hidden = !selected || !selected.value;
+    });
+    syncPayment();
+    var notes = $("#order-notes-count");
+    if (notes) notes.textContent = $("#order-notes").value.length + "/500";
+    lastReviewQuote = snapshot.quote;
+    if (snapshot.quote) { acceptQuote(snapshot.quote); renderReview(snapshot.quote); }
+    else renderSide();
+  }
+
+  function moveReviewNode(node) {
+    if (!node) return;
+    var placeholder = document.createComment("review editor field");
+    node.parentNode.insertBefore(placeholder, node);
+    reviewEditNodes.push({ node: node, placeholder: placeholder, hidden: node.hidden });
+    node.hidden = false;
+    reviewEditBody.appendChild(node);
+  }
+
+  function restoreReviewNodes() {
+    reviewEditNodes.forEach(function (entry) {
+      if (entry.placeholder.parentNode) entry.placeholder.parentNode.insertBefore(entry.node, entry.placeholder);
+      entry.placeholder.remove();
+      entry.node.hidden = entry.hidden;
+    });
+    reviewEditNodes = [];
+  }
+
+  function openReviewEditor(button) {
+    if (busy || step !== 5 || !reviewDialog) return;
+    var type = button.dataset.reviewStep;
+    activeReviewEdit = type;
+    reviewEditSnapshot = captureReviewDraft();
+    reviewEditBody.replaceChildren();
+    reviewEditError.hidden = true;
+    reviewEditError.textContent = "";
+    clearErrors();
+    reviewDialog.classList.toggle("review-edit-dialog--services", type === "2");
+    reviewDialog.classList.toggle("review-edit-dialog--payment", type === "4");
+    var titles = { "1": "Change Customer", "2": "Edit Services & Extras", "3": "Edit Order Details", "4": "Edit Payment Arrangement" };
+    document.getElementById("review-edit-title").textContent = titles[type];
+    if (type === "1" || type === "2" || type === "4") moveReviewNode($('.wstep[data-step="' + type + '"]'));
+    if (type === "2") {
+      refreshCompatibility(); buildDetails();
+      reviewEditBody.appendChild(el("h3", { "class": "review-edit-subheading" }, "Quantities & weights"));
+      moveReviewNode($("#details-list"));
+    }
+    if (type === "3") moveReviewNode($(".order-instructions"));
+    if (type === "4") syncPayment();
+    reviewDialog.showModal();
+  }
+
+  function restoreEditorError(messages, errors, duplicates) {
+    var all = (messages || []).slice();
+    Object.keys(errors || {}).forEach(function (name) {
+      var value = errors[name];
+      if (!Array.isArray(value)) value = [String(value)];
+      var target = $('[data-error-for="' + name + '"]');
+      if (target) { target.textContent = value.join(" "); target.hidden = false; }
+      else all = all.concat(value);
+    });
+    if (duplicates && duplicates.length) showDuplicates(duplicates, ((errors || {}).customer_duplicate || [""])[0]);
+    reviewEditError.textContent = all.join(" ") || "Please review the highlighted fields.";
+    reviewEditError.hidden = false;
+  }
+
+  function closeReviewEditor(save) {
+    if (!save) restoreReviewDraft(reviewEditSnapshot);
+    restoreReviewNodes();
+    reviewDialog.classList.remove("review-edit-dialog--services", "review-edit-dialog--payment");
+    reviewEditSnapshot = null; activeReviewEdit = null;
+    if (reviewDialog.open) reviewDialog.close();
+  }
+
+  function saveReviewEditor() {
+    if (busy || !activeReviewEdit) return;
+    var invalid = $$("input, textarea, select", reviewEditBody).find(function (node) {
+      if (node.disabled) return false;
+      if (node.closest("[hidden]")) return false;
+      return !node.checkValidity();
+    });
+    if (invalid) { invalid.reportValidity(); return; }
+    reviewEditError.hidden = true;
+    reviewEditError.textContent = "";
+    quoteRevision += 1; clearTimeout(quoteTimer);
+    setBusy(true);
+    post(URLS.quote, buildPayload(true, false)).then(function (first) {
+      if (first.status !== 200 || !first.body.ok) {
+        restoreEditorError([], first.body.errors || {}, first.body.duplicates);
+        setBusy(false); return;
+      }
+      acceptQuote(first.body);
+      syncPayment();
+      return post(URLS.quote, buildPayload(true, true)).then(function (result) {
+        if (result.status !== 200 || !result.body.ok) {
+          restoreEditorError([], result.body.errors || {}, result.body.duplicates);
+          setBusy(false); return;
+        }
+        acceptQuote(result.body);
+        renderReview(result.body);
+        setBusy(false);
+        closeReviewEditor(true);
+      });
+    }).catch(function () {
+      restoreEditorError(["Could not reach the server. Check your connection and try again."], {});
+      setBusy(false);
+    });
   }
   /* Mark the previous quote as out of date after relevant inputs change. */
   function invalidateQuote() {
@@ -723,17 +902,28 @@
   $("#sms-consent").addEventListener("change", syncReviewConsent);
   $$("[data-review-step]").forEach(function (button) {
     button.addEventListener("click", function () {
-      if (!busy && step === 5) show(Number(button.dataset.reviewStep));
+      openReviewEditor(button);
     });
+  });
+  $$('[data-review-edit-cancel]').forEach(function (button) {
+    button.addEventListener("click", function () { if (!busy) closeReviewEditor(false); });
+  });
+  $("#review-edit-save").addEventListener("click", saveReviewEditor);
+  reviewDialog.addEventListener("cancel", function (event) {
+    if (busy) { event.preventDefault(); return; }
+    event.preventDefault(); closeReviewEditor(false);
   });
 
   $$('input[data-kind]').forEach(function (cb) {
     cb.addEventListener("change", function () {
       refreshCompatibility();
-      var active = selectedBoxes().map(key);
-      $$("#details-list [data-card]").forEach(function (card) {
-        if (active.indexOf(card.dataset.card) === -1) card.remove();
-      });
+      if (activeReviewEdit === "2") buildDetails();
+      else {
+        var active = selectedBoxes().map(key);
+        $$("#details-list [data-card]").forEach(function (card) {
+          if (active.indexOf(card.dataset.card) === -1) card.remove();
+        });
+      }
       invalidateQuote(); renderSide();
     });
   });
@@ -750,7 +940,8 @@
   $("#new-name").addEventListener("input", function () { confirmDuplicate = false; renderSide(); });
   $("#new-contact").addEventListener("input", function () { confirmDuplicate = false; renderSide(); });
   $("#dupe-create").addEventListener("click", function () {
-    setMode("new"); confirmDuplicate = true; $("#dupe-box").hidden = true; next();
+    setMode("new"); confirmDuplicate = true; $("#dupe-box").hidden = true;
+    if (activeReviewEdit !== "1") next();
   });
 
   $$('input[name="arrangement"]').forEach(function (r) { r.addEventListener("change", syncPayment); });

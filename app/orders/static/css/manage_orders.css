@@ -96,7 +96,12 @@ body.app.manage-orders-page .page-header p { font-size:13px; line-height:20px; }
 .manage-orders-page .mo-modal .modal-footer { padding:12px 16px; background:var(--lx-paint-subtle, #f7f9fc); gap:8px; }
 .manage-orders-page .mo-modal .modal-footer .btn { min-height:34px; padding:6px 10px; border-radius:8px; font-size:12px; }
 .mo [hidden] { display:none !important; }
-.manage-orders-page [data-summary-receipt] { margin-top:16px; }
+.manage-orders-page .mo-summary-receipt { display:flex; align-items:center; justify-content:space-between; gap:14px; margin:0 0 16px; padding:12px; border:1px solid var(--border); border-radius:10px; background:var(--lx-paint-subtle, #f7f9fc); }
+.manage-orders-page .mo-summary-receipt-copy { min-width:0; }
+.manage-orders-page .mo-summary-receipt-copy strong { display:block; color:var(--lx-paint-text, #0f274a); font-size:13px; font-weight:600; }
+.manage-orders-page .mo-summary-receipt-copy p { margin:3px 0 0; color:var(--lx-paint-secondary, #475569); font-size:12px; line-height:1.45; }
+.manage-orders-page .mo-summary-receipt-action { display:inline-flex; flex:0 0 auto; align-items:center; justify-content:center; gap:8px; min-height:36px; padding:7px 12px; border-radius:8px; white-space:nowrap; }
+.manage-orders-page .mo-summary-receipt-action .icon { width:16px; height:16px; }
 /* RESPONSIVE: Fit filters above the mobile navigation */
 @media(max-width:767px) { body.app.manage-orders-page:not(.admin-workspace) .content { padding:20px 16px calc(var(--lx-bottom-nav-h) + 24px + env(safe-area-inset-bottom,0px)); } .mo-search { width:100%; }.mo-controls { padding:12px; }.mo-footer { padding:12px; }.mo-table td { padding-inline:10px; } }
 @media(min-width:768px) and (max-width:960px) { body.app.manage-orders-page.manage-orders-staff:not(.admin-workspace) .content { padding-bottom:calc(var(--lx-bottom-nav-h) + 24px + env(safe-area-inset-bottom,0px)); } }
@@ -112,6 +117,10 @@ body.app.manage-orders-page #orderSummaryModal .mo-summary-customer { background
 @media(max-width:767px) {
  .mo .mo-empty, .mo-error td { text-align:left !important; }
  .mo-empty p, .mo-error p { max-width:240px; }
+}
+@media(max-width:480px) {
+ .manage-orders-page .mo-summary-receipt { align-items:stretch; flex-direction:column; gap:10px; }
+ .manage-orders-page .mo-summary-receipt-action { width:100%; }
 }
 
 .mo-summary-customer .mo-customer-row { display:flex; align-items:flex-start; gap:8px; margin-top:8px; min-width:0; }

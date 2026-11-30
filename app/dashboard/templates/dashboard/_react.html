@@ -40,8 +40,9 @@
         <div class="dashboard-data">
         {% set groups = ['Order Overview','Operational Status','Financial Overview'] if admin_area else ['Daily Operations'] %}
         {% for group in groups %}<section class="dashboard-group" aria-label="{{ group }}">
-          {% if admin_area %}{% set details = d.group_details[group] %}
-          <header class="dashboard-group-heading"><span class="dashboard-group-icon" data-icon="{{ details.icon }}">{{ metric_icon(details.icon) }}</span><div><h2>{{ group }}</h2><p>{{ details.description }}</p></div></header>
+          {% set details = d.group_details.get(group) %}
+          {% if details %}
+          <header class="dashboard-group-heading"><span class="dashboard-group-icon" data-icon="{{ details.icon }}">{{ metric_icon(details.icon) }}</span><div><h2>{{ group }}</h2>{% if details.description %}<p>{{ details.description }}</p>{% endif %}</div></header>
           {% else %}<h2>{{ group }}</h2>{% endif %}
           <div class="dashboard-metrics{% if group == 'Order Overview' %} dashboard-metrics-overview{% endif %}">
           {% for m in d.metrics if m.group == group %}{% set tag = 'a' if m.href else 'div' %}<{{ tag }}{% if m.href %} href="{{ m.href }}"{% endif %} data-slot="card" class="dashboard-card dashboard-metric" data-metric="{{ m.key }}"><div><p class="dashboard-metric-label">{{ m.label }}</p><p class="dashboard-metric-value">{{ m.value }}</p>{% if m.scope %}<p class="dashboard-metric-scope">{{ m.scope }}</p>{% endif %}</div><span class="dashboard-metric-icon" aria-hidden="true">{{ metric_icon(m.icon) }}</span></{{ tag }}>{% endfor %}

@@ -1,11 +1,11 @@
 .lx-toast-viewport {
-  --lx-toast-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  --lx-toast-top: max(16px, env(safe-area-inset-top, 0px));
   position: fixed;
   z-index: 1100;
   inset-inline-end: max(16px, env(safe-area-inset-right, 0px));
-  inset-block-end: var(--lx-toast-bottom);
+  inset-block-start: var(--lx-toast-top);
   width: min(360px, calc(100% - 32px));
-  max-height: calc(100dvh - var(--lx-toast-bottom) - 16px);
+  max-height: calc(100dvh - var(--lx-toast-top) - 16px);
   display: grid;
   gap: 8px;
   overflow: auto;
@@ -16,6 +16,9 @@
   pointer-events: none;
 }
 .lx-toast-viewport:not(:has([data-toast])) { display: none; }
+body:has(.admin-topbar, .staff-topbar) .lx-toast-viewport {
+  --lx-toast-top: calc(var(--lx-workspace-topbar-height, 56px) + 8px);
+}
 .lx-toast {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);
@@ -83,10 +86,7 @@
   white-space: nowrap;
 }
 @media (max-width: 767px) {
-  .lx-toast-viewport { inset-inline: 0; margin-inline: auto; }
-  body:has(.lx-bottom-nav, .dashboard-bottom-nav) .lx-toast-viewport {
-    --lx-toast-bottom: calc(var(--lx-bottom-nav-h, 68px) + 16px + env(safe-area-inset-bottom, 0px));
-  }
+  .lx-toast-viewport { inset-inline-start: auto; margin: 0; width: min(360px, calc(100% - 32px)); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .lx-toast { animation: lx-toast-enter 150ms ease-out; }

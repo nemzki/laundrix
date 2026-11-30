@@ -13,7 +13,7 @@
 {% block page_subtitle %}Prices come from the official catalog and are calculated by the server.{% endblock %}
 
 {% block content %}
-{% set has_catalog = services or package_groups %}
+{% set has_catalog = services or package_groups or addons %}
 {% set step_names = ['Customer', 'Services', 'Details', 'Payment', 'Review'] %}
 {% set step_descriptions = ['Select or add', 'Choose services', 'Quantities & notes', 'Payment Arrangement', 'Confirm Order'] %}
 <div id="wizard" class="wizard"
@@ -104,11 +104,12 @@
         {% endif %}
 
         {% if services %}
-        <h3 class="group-title">Individual Services</h3>
-        <div class="choice-grid">
+        <details class="catalog-section" data-catalog-group="services" open>
+        <summary><span>Laundry Services</span><span class="catalog-section-count">{{ services|length }} services</span></summary>
+        <div class="catalog-section-content"><div class="choice-grid">
           {% for s in services %}
           <div class="choice-wrap">
-            <label class="choice {% if not s.pricing_unit %}is-disabled{% endif %}">
+            <label class="choice service-choice {% if not s.pricing_unit %}is-disabled{% endif %}">
               <input class="sr-only" type="checkbox" data-kind="service" data-id="{{ s.id }}" data-code="{{ s.code }}"
                      data-name="{{ s.name }}" data-unit="{{ s.pricing_unit or '' }}" data-unit-label="{{ s.unit_label }}" data-unit-price="{{ s.price }}"
                      {% if not s.pricing_unit %}disabled{% endif %}>
@@ -118,7 +119,7 @@
                   <span class="tick">{{ icon('check', 14) }}</span>
                 </span>
                 <strong>{{ s.name }}</strong>
-                {% if s.description or s.category %}<span class="muted small">{{ s.description or s.category }}</span>{% endif %}
+                {% if s.description %}<span class="muted small service-description">{{ s.description }}</span>{% endif %}
                 <span class="choice-price">{{ s.price|peso }} <small>{{ s.unit_label }}</small></span>
                 <span class="avail {% if s.pricing_unit %}ok{% else %}no{% endif %}" data-avail>
                   {% if s.pricing_unit %}Available{% else %}Unavailable — pricing unit needs configuration.{% endif %}
@@ -130,11 +131,18 @@
             {% endif %}
           </div>
           {% endfor %}
-        </div>
+        </div></div>
+        </details>
         {% endif %}
 
+        {% if package_groups %}
+        <details class="catalog-section" data-catalog-group="packages">
+        <summary><span>Packages</span><span class="catalog-section-count">{{ package_groups|length }} categories</span></summary>
+        <div class="catalog-section-content">
         {% for category, pkgs in package_groups.items() %}
-          <h3 class="group-title">Wash, Dry &amp; Fold · {{ category }}</h3>
+          <details class="catalog-subsection" data-package-category>
+          <summary><span>{{ category }}</span><span class="catalog-section-count">{{ pkgs|length }} packages</span></summary>
+          <div class="catalog-subsection-content">
           <div class="choice-grid">
           {% for p in pkgs %}
           <label class="choice">
@@ -154,8 +162,16 @@
           </label>
           {% endfor %}
           </div>
+          </div>
+          </details>
         {% endfor %}
-        <h3 class="group-title">Add-ons</h3>
+        </div>
+        </details>
+        {% endif %}
+        {% if addons %}
+        <details class="catalog-section" data-catalog-group="addons">
+        <summary><span>Add-ons</span><span class="catalog-section-count">{{ addons|length }} options</span></summary>
+        <div class="catalog-section-content">
         <p class="muted wiz-lead">Optional products. Customer-supplied products are never charged.</p>
         {% for a in addons %}
         <div class="extra" data-extra data-id="{{ a.id }}" data-name="{{ a.name }}"
@@ -175,9 +191,10 @@
           </div>
           <p class="field-error" data-error-for="addon:{{ a.id }}" hidden></p>
         </div>
-        {% else %}
-          <div class="empty"><strong>No extras available</strong>You can continue to the next step.</div>
         {% endfor %}
+        </div>
+        </details>
+        {% endif %}
       </section>
 
       {# WIZARD: JavaScript fills in the selected service details -#}
@@ -372,6 +389,21 @@
       </details>
     </aside>
   </div>
+
+  <dialog class="review-edit-dialog" id="review-edit-dialog" aria-labelledby="review-edit-title">
+    <div class="review-edit-dialog__frame">
+      <header class="review-edit-dialog__header">
+        <h2 id="review-edit-title"></h2>
+        <button class="review-edit-dialog__close" type="button" data-review-edit-cancel aria-label="Close editor">{{ lucide('x', 18) }}</button>
+      </header>
+      <div class="review-edit-dialog__body" id="review-edit-body"></div>
+      <p class="review-edit-dialog__error" id="review-edit-errors" role="alert" hidden></p>
+      <footer class="review-edit-dialog__footer">
+        <button class="btn btn-outline" type="button" data-review-edit-cancel>Cancel</button>
+        <button class="btn btn-primary" type="button" id="review-edit-save">Save Changes</button>
+      </footer>
+    </div>
+  </dialog>
 </div>
 {% endblock %}
 

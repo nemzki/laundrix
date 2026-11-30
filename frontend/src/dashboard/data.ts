@@ -28,7 +28,7 @@ export function parseDashboard(value: unknown): DashboardData {
   const data = schema.parse(value)
   const keys = data.role === 'admin'
     ? ['total_orders', 'period_orders', ...(data.filter?.params.days === '1' ? [] : ['today']), 'customers', 'avg_order', 'processing', 'ready', 'awaiting_receipt', 'waiting', 'owing_count', 'owing_total', 'collected_today', 'revenue']
-    : ['today', 'pending', 'processing', 'ready', 'awaiting_receipt', 'owing_count', 'owing_total']
+    : ['today', 'pending', 'processing', 'ready', 'awaiting_receipt', 'owing_count']
   if (data.metrics.length !== keys.length || new Set(data.metrics.map(metric => metric.key)).size !== keys.length ||
     !keys.every(key => data.metrics.some(metric => metric.key === key)) ||
     (data.role === 'admin' ? !data.filter : data.filter || data.popular.length)) {

@@ -13,12 +13,22 @@ async function step(page: Page, number: number) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 }
 async function next(page: Page, number: number) { await page.locator('#btn-next').click(); await step(page, number) }
+async function openCatalogGroup(page: Page, group: 'services' | 'packages' | 'addons') {
+  const section = page.locator(`[data-catalog-group="${group}"]`)
+  if (!(await section.evaluate(element => (element as HTMLDetailsElement).open))) await section.locator(':scope > summary').click()
+}
+async function openPackageCategories(page: Page) {
+  for (const section of await page.locator('[data-package-category]').all()) {
+    if (!(await section.evaluate(element => (element as HTMLDetailsElement).open))) await section.locator('summary').click()
+  }
+}
 async function existingCustomer(page: Page) {
   await page.locator('#cust-search').fill('Customer 00')
   await page.locator('#cust-results').getByRole('button', { name: /Customer 00/ }).click()
   await next(page, 2)
 }
 async function wash(page: Page, quantity = '1') {
+  await openCatalogGroup(page, 'services')
   await page.locator('input[data-code=wash]').locator('..').click()
   await next(page, 3)
   await page.locator('[data-detail$=":quantity"]').fill(quantity)
@@ -41,6 +51,70 @@ async function confirm(page: Page) {
   return { body, redirect: new URL(page.url()).pathname }
 }
 
+for (const role of ['admin', 'staff'] as const) {
+  test(`${role}: Review Order section editors save in place and cancel drafts`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await login(page, role)
+    await existingCustomer(page)
+    await openCatalogGroup(page, 'services')
+    await page.locator('input[data-code=wash]').locator('..').click()
+    await next(page, 3)
+    await page.locator('[data-detail$=":quantity"]').fill('1')
+    await next(page, 4)
+    await arrangement(page, 'full'); await method(page, 'cash')
+    await next(page, 5)
+    const review = page.locator('.wstep[data-step="5"]')
+
+    await review.getByRole('button', { name: 'Change customer', exact: true }).click()
+    await expect(page.getByRole('dialog', { name: 'Change Customer' })).toBeVisible()
+    await expect(review).toBeVisible()
+    await page.locator('#cust-search').fill('Customer 01')
+    await page.locator('#cust-results').getByRole('button', { name: /Customer 01/ }).click()
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(page.locator('#rev-customer')).toContainText('Customer 00')
+
+    await review.getByRole('button', { name: 'Change customer', exact: true }).click()
+    await page.locator('#cust-search').fill('Customer 01')
+    await page.locator('#cust-results').getByRole('button', { name: /Customer 01/ }).click()
+    await page.getByRole('button', { name: 'Save Changes' }).click()
+    await expect(page.locator('#rev-customer')).toContainText('Customer 01')
+
+    await review.getByRole('button', { name: 'Edit Details', exact: true }).click()
+    await page.locator('#order-notes').fill('Keep the garments separate')
+    await page.getByRole('button', { name: 'Save Changes' }).click()
+    await expect(page.locator('#rev-notes')).toHaveText('Keep the garments separate')
+
+    await review.getByRole('button', { name: 'Edit services', exact: true }).click()
+    await expect(page.getByRole('dialog', { name: 'Edit Services & Extras' })).toBeVisible()
+    await openCatalogGroup(page, 'services')
+    await page.locator('input[data-code=dry]').locator('..').click()
+    const quantityFields = page.locator('#details-list [data-detail$=":quantity"]')
+    await quantityFields.first().fill('2')
+    await expect(page.locator('#details-list textarea')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Save Changes' }).click()
+    await expect(page.locator('#rev-lines tr')).toHaveCount(2)
+    await expect(page.locator('#pay-due')).toHaveText(/₱/)
+
+    await review.getByRole('button', { name: 'Edit payment', exact: true }).click()
+    await arrangement(page, 'partial')
+    await page.locator('[data-pay-amount=cash]').fill('999999')
+    await page.getByRole('button', { name: 'Save Changes' }).click()
+    await expect(page.getByRole('dialog', { name: 'Edit Payment Arrangement' })).toBeVisible()
+    await expect(page.locator('#review-edit-errors')).toBeVisible()
+    await page.locator('[data-pay-amount=cash]').fill('10')
+    await page.getByRole('button', { name: 'Save Changes' }).click()
+    await expect(page.getByRole('dialog')).toBeHidden()
+    await expect(page.locator('#rev-payment-status')).toHaveText('Partially Paid')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+
+    const result = await confirm(page)
+    expect(result.body.customer.id).toBeTruthy()
+    expect(result.body.items).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'service' })]))
+    expect(result.body.items.every((item: { instructions?: string }) => !item.instructions)).toBe(true)
+    expect(result.body.payment).toEqual(expect.objectContaining({ arrangement: 'partial' }))
+  })
+}
+
 for (const role of ['admin', 'staff'] as const) for (const width of [320, 390, 768, 1024, 1440]) {
   test(`${role}: five steps, Back/Continue, real full payment at ${width}px`, async ({ page }) => {
     const errors: string[] = []; const qrRequests: string[] = []
@@ -58,6 +132,15 @@ for (const role of ['admin', 'staff'] as const) for (const width of [320, 390, 7
     await expect(page.locator('#gcash-box')).toBeHidden()
     await expect(page.getByText(/Expected Ready Time/)).toHaveCount(0)
     await existingCustomer(page)
+    await expect(page.locator('.catalog-section')).toHaveCount(3)
+    await expect(page.locator('[data-catalog-group="services"]')).toHaveAttribute('open', '')
+    await expect(page.locator('[data-catalog-group="packages"]')).not.toHaveAttribute('open', '')
+    await expect(page.locator('[data-catalog-group="addons"]')).not.toHaveAttribute('open', '')
+    await openCatalogGroup(page, 'services')
+    await openCatalogGroup(page, 'packages')
+    await openPackageCategories(page)
+    await openCatalogGroup(page, 'addons')
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
     const services = page.locator('.wstep[data-step="2"]')
     const cards = services.locator('input[data-kind=service]').locator('..').locator('.choice-body')
     await expect(cards.first().locator('.thumb')).toBeVisible()
@@ -136,10 +219,12 @@ for (const role of ['admin', 'staff'] as const) for (const width of [320, 390, 7
     }
     if (width === 390) {
       await review.getByRole('button', { name: 'Edit payment' }).click()
-      await step(page, 4)
-      await expect(summary).toBeVisible()
+      await expect(page.getByRole('dialog', { name: 'Edit Payment Arrangement' })).toBeVisible()
+      await expect(review).toBeVisible()
       await expect(page.locator('[data-pay-notes=cash]')).toHaveValue('Counter collection')
-      await next(page, 5)
+      await page.getByRole('button', { name: 'Save Changes' }).click()
+      await expect(page.getByRole('dialog')).toBeHidden()
+      await expect(review).toBeVisible()
       await expect(summary).toBeHidden()
     }
     await page.locator('#btn-back').click(); await step(page, 4)
@@ -210,6 +295,7 @@ for (const width of [320, 1440]) test(`Details quantities, instructions and live
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
   await page.screenshot({ path: `test-results/new-order/details-${width}.png`, fullPage: true })
   await page.locator('#btn-back').click(); await step(page, 2)
+  await openCatalogGroup(page, 'services')
   const dry = page.locator('input[data-code=dry]')
   await dry.locator('..').click()
   await next(page, 3)
@@ -263,12 +349,16 @@ for (const type of ['partial', 'full'] as const) test(`${type} split payment, re
 
 test('package coverage, weight validation, paid and customer-supplied add-ons remain intact', async ({ page }) => {
   await login(page); await existingCustomer(page)
+  await openCatalogGroup(page, 'services')
   const washInput = page.locator('input[data-code=wash]')
   await washInput.locator('..').click()
+  await openCatalogGroup(page, 'packages')
+  await openPackageCategories(page)
   const pack = page.locator('input[data-kind=package][data-measure=weight]').first()
   const id = await pack.getAttribute('data-id')
   await pack.locator('..').click()
   await expect(washInput).not.toBeChecked(); await expect(washInput).toBeDisabled()
+  await openCatalogGroup(page, 'addons')
   const extras = page.locator('[data-extra]')
   await extras.nth(0).locator('input[value=paid]').check()
   await extras.nth(0).locator('[data-extra-qty]').fill('2')
@@ -286,10 +376,12 @@ test('package coverage, weight validation, paid and customer-supplied add-ons re
   await expect(page.locator('#rev-lines tr')).toHaveCount(3)
   await expect(page.locator('#rev-lines tr').first().getByRole('cell').first()).toContainText(/2 .*4 /)
   await page.getByRole('button', { name: 'Edit services' }).click()
-  await step(page, 2)
+  await expect(page.getByRole('dialog', { name: 'Edit Services & Extras' })).toBeVisible()
+  await expect(page.locator('.wstep[data-step="5"]')).toBeVisible()
   await expect(pack).toBeChecked()
   await expect(extras.nth(1).locator('input[value=customer_supplied]')).toBeChecked()
-  await next(page, 3); await next(page, 4); await next(page, 5)
+  await page.getByRole('button', { name: 'Save Changes' }).click()
+  await expect(page.locator('.wstep[data-step="5"]')).toBeVisible()
   await expect(page.locator('#rev-total')).toHaveText('₱400.00')
   const { body } = await confirm(page)
   expect(body.items).toHaveLength(1)

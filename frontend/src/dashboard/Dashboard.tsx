@@ -152,7 +152,7 @@ export function Dashboard({ data: initial, onReady }: { data: DashboardData; onR
         return <section className="dashboard-group" key={group} aria-label={group}>
         {details && GroupIcon ? <header className="dashboard-group-heading">
           <span className="dashboard-group-icon" data-icon={details.icon}><GroupIcon size={18} aria-hidden={true} /></span>
-          <div><h2>{group}</h2><p>{details.description}</p></div>
+          <div><h2>{group}</h2>{details.description && <p>{details.description}</p>}</div>
         </header> : <h2>{group}</h2>}
         <div className={`dashboard-metrics${group === 'Order Overview' ? ' dashboard-metrics-overview' : ''}`}>
           {data.metrics.filter(metric => metric.group === group).map(metric => {

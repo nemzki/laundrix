@@ -77,9 +77,12 @@
       <div data-summary-content hidden>
         <h3 data-field="ref"></h3><p class="mo-summary-created">Created <span data-field="created"></span></p>
         <div class="mo-summary-statuses"><div><span>Laundry Status</span><span class="status" data-field="laundry"></span><small data-field="awaiting" hidden>Awaiting receipt</small></div><div><span>Payment Status</span><span class="status" data-field="payment"></span></div></div>
+        <div class="mo-summary-receipt" data-summary-receipt hidden>
+          <div class="mo-summary-receipt-copy"><strong>Confirm laundry received</strong><p>Use this when the physical laundry arrives at the shop. It does not change payment.</p></div>
+          <button class="btn btn-outline mo-summary-receipt-action" type="button" data-confirm-received>{{ icon('check',16) }}<span>Confirm Laundry Received</span></button>
+        </div>
         <section class="mo-summary-customer"><h4>Customer</h4><div class="mo-customer-row">{{ customer_icon('user-round') }}<strong data-field="customer"></strong></div><div class="mo-customer-row">{{ customer_icon('phone') }}<span data-field="contact"></span></div></section>
         <dl class="mo-summary-money"><dt>Total Amount</dt><dd data-field="total"></dd><dt>Amount Paid</dt><dd data-field="paid"></dd><dt>Remaining Balance</dt><dd data-field="balance"></dd></dl>
-        <div data-summary-receipt hidden><p class="hint">Confirm only once the physical laundry is in the shop. This does not change payment.</p><button class="btn btn-outline" type="button" data-confirm-received>Confirm Laundry Received</button></div>
       </div>
     </div>
     <div class="modal-footer tw:flex tw:items-center tw:shrink-0 tw:justify-end tw:flex-wrap" data-summary-footer hidden><a class="btn btn-outline" data-field="stub" target="_blank" rel="noopener">{{ icon('printer',16) }} Print Stub</a><a class="btn btn-primary" data-field="detail">Open Full Order {{ icon('arrow-right',14) }}</a></div>

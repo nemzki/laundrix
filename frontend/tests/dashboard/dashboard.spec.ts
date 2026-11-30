@@ -195,7 +195,7 @@ for (const width of [768, 1440]) test(`Admin sidebar matches dashboard on origin
   }
 })
 
-for (const role of ['admin', 'staff'] as const) for (const width of role === 'staff' ? [320, 390, 768, 1024, 1440] : [320, 768, 1440]) {
+for (const role of ['admin', 'staff'] as const) for (const width of role === 'staff' ? [320, 390, 768, 1024, 1440, 1920] : [320, 768, 1440]) {
   test(`${role} dashboard parity, permissions, navigation and CSP at ${width}px`, async ({ page }) => {
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
@@ -208,10 +208,15 @@ for (const role of ['admin', 'staff'] as const) for (const width of role === 'st
     await expect(page.locator('#laundrix-dashboard')).toHaveAttribute('data-renderer', 'react')
     await page.evaluate(() => document.fonts.ready)
     const data = await assertDataParity(page)
-    expect(data.metrics).toHaveLength(role === 'admin' ? 13 : 7)
+    expect(data.metrics).toHaveLength(role === 'admin' ? 13 : 6)
     if (role === 'staff') {
       await expect(page.getByRole('heading', { name: 'Staff Dashboard', exact: true })).toBeVisible()
       await expect(page.getByText("Today's laundry operations at a glance.")).toBeVisible()
+      await expect(page.getByText("Today's order status and pickup queue.")).toHaveCount(0)
+      await expect(page.locator('.dashboard-group')).toHaveCSS('row-gap', '16px')
+      const titleBox = (await page.getByRole('heading', { name: 'Daily Operations', exact: true }).boundingBox())!
+      const iconBox = (await page.locator('.dashboard-group-icon').boundingBox())!
+      expect(Math.abs((titleBox.y + titleBox.height / 2) - (iconBox.y + iconBox.height / 2))).toBeLessThanOrEqual(1)
       const heading = page.locator('.dashboard-heading')
       const newOrder = heading.getByRole('button', { name: 'New Order' })
       await expect(newOrder).toHaveAttribute('href', data.urls.newOrder)
@@ -222,9 +227,14 @@ for (const role of ['admin', 'staff'] as const) for (const width of role === 'st
       await expect(page.locator('[data-metric]').first()).toHaveCSS('border-radius', '14px')
       await expect(page.locator('.dashboard-metric-value').first()).toHaveCSS('font-size', '26px')
       const grid = page.locator('.dashboard-metrics')
-      expect(await grid.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(width < 1024 ? 1 : 3)
+      expect(await grid.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(width < 768 ? 1 : width < 1024 ? 2 : 3)
+      if (width >= 1024) {
+        const widths = await page.locator('.dashboard-metric').evaluateAll(cards => cards.map(card => card.getBoundingClientRect().width))
+        expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1)
+      }
       expect(data.popular).toEqual([])
-      expect(data.metrics.map((metric: { key: string }) => metric.key)).not.toContain('revenue')
+    expect(data.metrics.map((metric: { key: string }) => metric.key)).not.toContain('revenue')
+    expect(data.metrics.map((metric: { key: string }) => metric.key)).not.toContain('owing_total')
       for (const path of ['/dashboard/admin', '/orders/customers', '/admin/services/', '/admin/staff/', '/payments/', '/payments/summary', '/payments/settings']) {
         expect((await page.request.get(path)).status(), path).toBe(403)
       }
@@ -307,7 +317,7 @@ for (const role of ['admin', 'staff'] as const) for (const width of [320, 768, 1
   const gate = new Promise<void>(resolve => { release = resolve })
   await page.route('**/react-dashboard/dashboard.js', async route => { await gate; await route.continue() })
   await page.goto('/dashboard/', { waitUntil: 'commit' })
-  await expect(page.locator('[data-metric]')).toHaveCount(role === 'admin' ? 13 : 7)
+  await expect(page.locator('[data-metric]')).toHaveCount(role === 'admin' ? 13 : 6)
   await page.waitForFunction(() => Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel=stylesheet]')).every(link => Boolean(link.sheet)))
   await page.evaluate(() => document.fonts.ready)
   const before = await page.locator('.dashboard-heading, [data-metric], .dashboard-panels').evaluateAll(elements => elements.map(element => {
