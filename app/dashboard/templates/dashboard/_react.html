@@ -36,16 +36,16 @@
     <div class="dashboard-static-main">
       <!-- Introductory information and controls for this part of the page. --><header class="dashboard-static-header"><details class="dashboard-native-menu"><summary aria-label="Open navigation">{{ icon('menu',18) }}</summary><div>{{ navigation() }}{{ account() }}</div></details><nav aria-label="Breadcrumb">Overview <span aria-hidden="true">/</span> <strong aria-current="page">{{ d.title }}</strong></nav></header>
       <!-- Primary content identified as a landmark for assistive technology. --><main id="dashboard-main" tabindex="-1" class="dashboard-content">
-        <div class="dashboard-heading"><div><h1>{{ d.title }}</h1><p>{{ d.description }}</p></div><a class="dashboard-native-button dashboard-primary" href="{{ d.urls.newOrder }}">{{ icon('plus',16) }}New Order</a></div>
+        <div class="dashboard-heading"><div><h1>{{ d.title }}</h1>{% if d.description %}<p>{{ d.description }}</p>{% endif %}</div><a class="dashboard-native-button dashboard-primary" href="{{ d.urls.newOrder }}">{{ icon('plus',16) }}New Order</a></div>
         {% if admin_area %}{% include 'dashboard/_filters.html' %}{% endif %}
         <div class="dashboard-data">
         {% macro render_metric_group(group) -%}
         {% set group_metrics = d.metrics|selectattr('group', 'equalto', group)|list %}
         {% if group_metrics %}
         {% set details = d.group_details.get(group) %}
-        <section class="dashboard-group{% if admin_area and group == 'Key Metrics' %} dashboard-group-key{% elif admin_area %} dashboard-group-supporting{% elif group == 'Key Metrics' %} dashboard-group-key{% elif group == 'Daily Operations' %} dashboard-group-operations{% endif %}" aria-label="{{ group }}">
+        <section class="dashboard-group{% if group == d.metrics[0].group %} dashboard-group-key{% else %} dashboard-group-supporting{% endif %}" aria-label="{{ group }}">
           {% if details %}<header class="dashboard-group-heading"><span class="dashboard-group-icon" data-icon="{{ details.icon }}">{{ metric_icon(details.icon) }}</span><div><h2>{{ group }}</h2>{% if details.description %}<p>{{ details.description }}</p>{% endif %}</div></header>{% else %}<h2>{{ group }}</h2>{% endif %}
-          <div class="dashboard-metrics{% if group == 'Order Overview' %} dashboard-metrics-overview{% endif %}{% if admin_area and group == 'Key Metrics' %} dashboard-metrics-priority{% endif %}{% if not admin_area and group == 'Key Metrics' %} dashboard-metrics-priority{% endif %}{% if not admin_area and group == 'Daily Operations' %} dashboard-metrics-two{% endif %}">
+          <div class="dashboard-metrics{% if group == d.metrics[0].group %} dashboard-metrics-priority{% elif not admin_area %} dashboard-metrics-two{% endif %}">
           {% for m in group_metrics %}{% set tag = 'a' if m.href else 'div' %}<{{ tag }}{% if m.href %} href="{{ m.href }}"{% endif %} data-slot="card" class="dashboard-card dashboard-metric" data-metric="{{ m.key }}"><div><p class="dashboard-metric-label">{{ m.label }}</p><p class="dashboard-metric-value">{{ m.value }}</p>{% if m.trend %}<div class="dashboard-metric-trend" data-tone="{{ m.trend.tone }}" title="{{ m.trend.detail }}">{% if m.trend.direction in ['up','down','flat'] %}{{ lucide('trending-up' if m.trend.direction == 'up' else 'trending-down' if m.trend.direction == 'down' else 'minus', 14) }}{% endif %}<span>{{ m.trend.label }}</span>{% if m.trend.caption %}<span class="dashboard-metric-trend-caption">{{ m.trend.caption }}</span>{% endif %}</div>{% endif %}{% if m.scope %}<p class="dashboard-metric-scope">{{ m.scope }}</p>{% endif %}</div><span class="dashboard-metric-icon" aria-hidden="true">{{ metric_icon(m.icon) }}</span></{{ tag }}>{% endfor %}
           </div>
         </section>
@@ -54,8 +54,8 @@
         {% if admin_area %}
           {{ render_metric_group('Key Metrics') }}
           {{ render_metric_group('Operational Status') }}
-          <div class="dashboard-panels dashboard-panels-single dashboard-panels-activity">
-            <section data-slot="card" class="dashboard-card dashboard-panel dashboard-panel-activity"><div class="dashboard-panel-heading"><h2>Recent Orders</h2><a href="{{ d.urls.orders }}">View All</a></div>
+          <div class="dashboard-panels dashboard-panels-single">
+            <section data-slot="card" class="dashboard-card dashboard-panel" aria-label="Recent Orders"><div class="dashboard-panel-heading"><h2>Recent Orders</h2><a href="{{ d.urls.orders }}">View All</a></div>
               {% if d.recent %}
               <div class="dashboard-recent-desktop"><table class="dashboard-table"><caption class="sr-only">Recent Orders</caption><thead><tr><th scope="col">Order Reference</th><th scope="col">Customer</th><th scope="col" class="dashboard-currency">Total</th><th scope="col">Status</th></tr></thead><tbody>{% for row in d.recent %}<tr><td><a class="dashboard-reference" href="{{ row.url }}">{{ row.reference }}</a></td><td>{{ row.customer }}</td><td class="dashboard-currency">{{ row.total }}</td><td><span class="dashboard-status" data-tone="{{ row.tone }}" data-laundry-status="{{ row.value }}">{{ row.status }}</span></td></tr>{% endfor %}</tbody></table></div>
               <div class="dashboard-recent-mobile">{% for row in d.recent %}<article><a class="dashboard-reference" href="{{ row.url }}">{{ row.reference }}</a><p>{{ row.customer }}</p><p>Total <strong>{{ row.total }}</strong></p><span class="dashboard-status" data-tone="{{ row.tone }}" data-laundry-status="{{ row.value }}">{{ row.status }}</span></article>{% endfor %}</div>
@@ -63,20 +63,17 @@
             </section>
           </div>
         {% else %}
-          {% for group in ['Key Metrics','Daily Operations'] %}
-            {{ render_metric_group(group) }}
-            {% if group == 'Daily Operations' %}
-            <div class="dashboard-panels dashboard-panels-single dashboard-panels-activity">
-              <section data-slot="card" class="dashboard-card dashboard-panel dashboard-panel-activity"><div class="dashboard-panel-heading"><h2>Recent Orders</h2><a href="{{ d.urls.orders }}">View All</a></div>
-                {% if d.recent %}
-                <div class="dashboard-recent-desktop"><table class="dashboard-table"><caption class="sr-only">Recent Orders</caption><thead><tr><th scope="col">Order Reference</th><th scope="col">Customer</th><th scope="col" class="dashboard-currency">Total</th><th scope="col">Status</th></tr></thead><tbody>{% for row in d.recent %}<tr><td><a class="dashboard-reference" href="{{ row.url }}">{{ row.reference }}</a></td><td>{{ row.customer }}</td><td class="dashboard-currency">{{ row.total }}</td><td><span class="dashboard-status" data-tone="{{ row.tone }}" data-laundry-status="{{ row.value }}">{{ row.status }}</span></td></tr>{% endfor %}</tbody></table></div>
-                <div class="dashboard-recent-mobile">{% for row in d.recent %}<article><a class="dashboard-reference" href="{{ row.url }}">{{ row.reference }}</a><p>{{ row.customer }}</p><p>Total <strong>{{ row.total }}</strong></p><span class="dashboard-status" data-tone="{{ row.tone }}" data-laundry-status="{{ row.value }}">{{ row.status }}</span></article>{% endfor %}</div>
-                {% else %}<div class="dashboard-empty"><strong>No orders yet</strong></div>{% endif %}
-              </section>
-            </div>
-            <div class="dashboard-panels dashboard-panels-single"><section data-slot="card" class="dashboard-card dashboard-panel" aria-label="Popular Services"><div class="dashboard-panel-heading"><h2>Popular Services</h2></div>{% if d.popular %}<ul class="dashboard-popular">{% for item in d.popular %}<li><span>{{ item.name }}</span><span>{{ item.count }}</span></li>{% endfor %}</ul>{% else %}<div class="dashboard-empty"><strong>No service data available</strong></div>{% endif %}</section></div>
-            {% endif %}
+          {% for group in ['Order Queue','Today'] %}{{ render_metric_group(group) }}{% endfor %}
+          <div class="dashboard-queues">
+          {% for q in d.queues %}
+            <section data-slot="card" data-queue="{{ q.key }}" class="dashboard-card dashboard-panel dashboard-panel-activity" aria-label="{{ q.title }}"><div class="dashboard-panel-heading"><h2>{{ q.title }}<span class="dashboard-count">{{ q.total }}</span></h2><a href="{{ q.href }}">View All</a></div>
+              {% if q.rows %}
+              <div class="dashboard-recent-desktop"><table class="dashboard-table dashboard-queue-table"><caption class="sr-only">{{ q.title }}</caption><thead><tr><th scope="col">Order</th><th scope="col">Customer</th>{% if q.show_status %}<th scope="col">Status</th>{% endif %}<th scope="col" class="dashboard-currency">Balance</th><th scope="col" class="dashboard-currency">Waiting</th></tr></thead><tbody>{% for row in q.rows %}<tr><td><a class="dashboard-reference" href="{{ row.url }}">{{ row.reference }}</a></td><td><span class="dashboard-customer">{{ row.customer }}</span><span class="dashboard-contact">{{ row.contact }}</span></td>{% if q.show_status %}<td><span class="dashboard-status" data-tone="{{ row.tone }}" data-laundry-status="{{ row.value }}">{{ row.status }}</span></td>{% endif %}<td class="dashboard-currency"><span class="dashboard-balance"{% if row.owing %} data-owing{% endif %}>{{ row.balance }}</span></td><td class="dashboard-currency">{{ row.waiting }}</td></tr>{% endfor %}</tbody></table></div>
+              <div class="dashboard-recent-mobile">{% for row in q.rows %}<article><a class="dashboard-reference" href="{{ row.url }}">{{ row.reference }}</a><p>{{ row.customer }}<span class="dashboard-contact">{{ row.contact }}</span></p><p><span class="dashboard-balance"{% if row.owing %} data-owing{% endif %}>{{ row.balance }}</span><span class="dashboard-contact">{{ row.waiting }}</span></p>{% if q.show_status %}<span class="dashboard-status" data-tone="{{ row.tone }}" data-laundry-status="{{ row.value }}">{{ row.status }}</span>{% endif %}</article>{% endfor %}</div>
+              {% else %}<div class="dashboard-empty"><strong>Nothing here</strong></div>{% endif %}
+            </section>
           {% endfor %}
+          </div>
         {% endif %}
         {% if admin_area %}{% include 'analytics/_charts.html' %}{% endif %}
         {% if admin_area %}<div id="dashboard-analytics-slot">{% include 'analytics/_dashboard_sections.html' %}</div>{% endif %}

@@ -14,7 +14,9 @@ from app.analytics.services import get_analytics_report, refresh_monitoring
 from app.core.decorators import role_required
 from app.dashboard import bp
 from app.extensions import db
+from app.core.filters import peso
 from app.models import Customer, Order, OrderItem, OrderStatus, OrderStatusHistory, Payment, PaymentKind, PaymentStatus, Role
+from app.models.staff_credential import utcnow
 from app.orders.services import PAGE_SIZE, _like_escape, dashboard_stats, order_query
 from app.payments.services import collections_total, orders_by_payment_status, outstanding_summary
 
@@ -124,12 +126,73 @@ def _render(admin_area: bool):
     return render_template("dashboard/index.html", **_staff_data())
 
 
+QUEUE_LIMIT = 8
+
+
+def _waiting(since):
+    """Short, readable time since `since` (a naive UTC datetime): '25 min', '3 h' or '2 d'."""
+    minutes = max(0, int((utcnow() - since).total_seconds() // 60))
+    if minutes < 60:
+        return f"{max(minutes, 1)} min"
+    if minutes < 60 * 24:
+        return f"{minutes // 60} h"
+    return f"{minutes // (60 * 24)} d"
+
+
+def _balance(order):
+    """What the staff member needs to collect: the amount due, 'Paid', or a dash when untracked."""
+    if not order.is_payment_tracked:
+        return "\u2014", False
+    due = order.balance_due
+    return (peso(due), True) if due > 0 else ("Paid", False)
+
+
+def _staff_queues():
+    """The three work lists staff act on every day, oldest first so the longest-waiting order leads."""
+    ready_since = db.func.coalesce(
+        db.select(db.func.max(OrderStatusHistory.created_at))
+        .where(OrderStatusHistory.order_id == Order.id, OrderStatusHistory.to_status == OrderStatus.READY)
+        .scalar_subquery(),
+        Order.updated_at,
+    )
+    specs = (
+        ("ready", "Ready for Pickup", Order.status == OrderStatus.READY, ready_since, False,
+         url_for("orders.index", status=OrderStatus.READY)),
+        ("process", "To Process",
+         Order.status.in_((OrderStatus.RECEIVED, OrderStatus.PENDING, OrderStatus.PROCESSING)),
+         Order.created_at, True, url_for("orders.index")),
+        ("receipt", "Awaiting Receipt Confirmation", Order.received_at.is_(None),
+         Order.created_at, True, url_for("orders.index")),
+    )
+    queues = []
+    for key, title, condition, since, show_status, href in specs:
+        found = db.session.execute(
+            db.select(Order, since.label("since")).where(condition).options(selectinload(Order.payments))
+            .order_by(since.asc(), Order.id.asc()).limit(QUEUE_LIMIT)
+        ).all()
+        total = db.session.scalar(db.select(db.func.count(Order.id)).where(condition)) or 0
+        rows = []
+        for order, started in found:
+            balance, owing = _balance(order)
+            rows.append(dict(
+                reference=order.reference, customer=order.customer_name, contact=order.customer_contact,
+                status=OrderStatus.LABELS.get(order.status, order.status), value=order.status,
+                tone=OrderStatus.TONES.get(order.status, "neutral"),
+                url=url_for("orders.detail", reference=order.reference),
+                balance=balance, owing=owing, waiting=_waiting(started),
+            ))
+        queues.append(dict(key=key, title=title, total=int(total), href=href, show_status=show_status, rows=rows))
+    return queues
+
+
 def _staff_data():
     return dict(
         dashboard_title="Staff Dashboard",
-        dashboard_description="Today's laundry operations at a glance.",
+        dashboard_description="",
         admin_area=False,
         stats=dashboard_stats(),
+        staff_queues=_staff_queues(),
+        order_status=OrderStatus,
     )
 
 

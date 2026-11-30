@@ -12,15 +12,15 @@
   {% endif %}
 {% endblock %}
 {% block page_title %}{{ dashboard_title }}{% endblock %}
-{% block page_subtitle %}{{ dashboard_description }}{% endblock %}
+{% block page_subtitle %}{% if dashboard_description %}{{ dashboard_description }}{% endif %}{% endblock %}
 {% block page_actions %}<a class="btn btn-primary" href="{{ url_for('orders.new_order') }}">{{ icon('plus', 16) }}<span>New Order</span></a>{% endblock %}
 
 {% macro render_metrics(group, metrics, tones, details=none) %}
-  <div class="lx-dash__group{% if group == 'Key Metrics' %} lx-dash__group--key{% elif group == 'Operational Status' or group == 'Daily Operations' %} lx-dash__group--operations{% else %} lx-dash__group--supporting{% endif %}">
+  <div class="lx-dash__group{% if group in ['Key Metrics','Order Queue'] %} lx-dash__group--key{% elif group == 'Operational Status' %} lx-dash__group--operations{% else %} lx-dash__group--supporting{% endif %}">
     {% if details %}
     <header class="dashboard-group-heading"><span class="dashboard-group-icon" data-icon="{{ details.icon }}">{{ metric_icon(details.icon) }}</span><div><h2>{{ group }}</h2>{% if details.description %}<p>{{ details.description }}</p>{% endif %}</div></header>
     {% else %}<h2 class="lx-dash__group-title">{{ group }}</h2>{% endif %}
-    <div class="lx-dash__kpi-grid{% if group == 'Key Metrics' %} lx-dash__kpi-grid--4{% elif group in ['Financial Overview','Daily Operations'] %} lx-dash__kpi-grid--2{% else %} lx-dash__kpi-grid--3{% endif %}">
+    <div class="lx-dash__kpi-grid{% if group in ['Key Metrics','Order Queue'] %} lx-dash__kpi-grid--4{% elif group in ['Financial Overview','Today'] %} lx-dash__kpi-grid--2{% else %} lx-dash__kpi-grid--3{% endif %}">
       {% for metric in metrics %}
         {% set tag = 'a' if metric.href else 'article' %}
         <{{ tag }}{% if metric.href %} href="{{ metric.href }}"{% endif %}{% if admin_area %} data-metric="{{ metric.key }}"{% endif %} class="lx-dash__kpi lx-dash__kpi--{{ tones.get(metric.key, 'primary') }}">
@@ -64,6 +64,30 @@
   </div>
 {% endmacro %}
 
+{% macro render_queues(queues) %}
+  <div class="lx-dash__panels">
+  {% for q in queues %}
+    <section class="lx-dash__panel" data-queue="{{ q.key }}">
+      <div class="card-head"><h2>{{ q.title }} <span class="dashboard-count">{{ q.total }}</span></h2><a href="{{ q.href }}">View All</a></div>
+      {% if q.rows %}
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>Order</th><th>Customer</th>{% if q.show_status %}<th>Status</th>{% endif %}<th class="num">Balance</th><th class="num">Waiting</th></tr></thead>
+        <tbody>{% for row in q.rows %}
+          <tr>
+            <td class="mono"><a href="{{ row.url }}">{{ row.reference }}</a></td>
+            <td>{{ row.customer }} <span class="dashboard-contact">{{ row.contact }}</span></td>
+            {% if q.show_status %}<td><span class="status status-{{ row.tone }}">{{ row.status }}</span></td>{% endif %}
+            <td class="num">{{ row.balance }}</td>
+            <td class="num">{{ row.waiting }}</td>
+          </tr>
+        {% endfor %}</tbody>
+      </table></div>
+      {% else %}<div class="lx-dash__empty"><strong>Nothing here</strong></div>{% endif %}
+    </section>
+  {% endfor %}
+  </div>
+{% endmacro %}
+
 {% block content %}
 
 <section class="lx-dash{% if admin_area %} lx-dash--admin{% endif %}" aria-label="{{ dashboard_title }}">
@@ -75,10 +99,9 @@
   {{ render_metrics('Operational Status', dashboard_data.metrics|selectattr('group', 'equalto', 'Operational Status'), tones, dashboard_data.group_details['Operational Status']) }}
   {{ render_recent_orders(stats, true) }}
 {% else %}
-  {{ render_metrics('Key Metrics', dashboard_data.metrics|selectattr('group', 'equalto', 'Key Metrics'), tones, dashboard_data.group_details['Key Metrics']) }}
-  {{ render_metrics('Daily Operations', dashboard_data.metrics|selectattr('group', 'equalto', 'Daily Operations'), tones, dashboard_data.group_details['Daily Operations']) }}
-  {{ render_recent_orders(stats, false) }}
-  <div class="lx-dash__panels lx-dash__panels--single"><section class="lx-dash__panel"><div class="card-head"><h2>Popular Services</h2></div>{% if dashboard_data.popular %}<ul class="dashboard-popular">{% for item in dashboard_data.popular %}<li><span>{{ item.name }}</span><span>{{ item.count }}</span></li>{% endfor %}</ul>{% else %}<div class="lx-dash__empty"><strong>No service data available</strong></div>{% endif %}</section></div>
+  {{ render_metrics('Order Queue', dashboard_data.metrics|selectattr('group', 'equalto', 'Order Queue'), tones, dashboard_data.group_details['Order Queue']) }}
+  {{ render_metrics('Today', dashboard_data.metrics|selectattr('group', 'equalto', 'Today'), tones, dashboard_data.group_details['Today']) }}
+  {{ render_queues(dashboard_data.queues) }}
 {% endif %}
   {% if admin_area %}{% include 'analytics/_charts.html' %}{% endif %}
 {% if admin_area %}{% include 'analytics/_dashboard_sections.html' %}{% endif %}

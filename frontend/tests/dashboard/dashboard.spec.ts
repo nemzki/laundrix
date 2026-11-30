@@ -15,7 +15,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     await page.setViewportSize(viewport)
     await login(page, 'staff')
     const payload = JSON.parse((await page.locator('#laundrix-dashboard-data').textContent())!)
-    const order = payload.recent[0]?.url
+    const order = (payload.recent[0] ?? payload.queues.flatMap((q: { rows: { url: string }[] }) => q.rows)[0])?.url
     expect(order).toBeTruthy()
     const adminContext = await browser.newContext({ viewport, baseURL: testInfo.project.use.baseURL })
     try {
@@ -212,25 +212,36 @@ for (const role of ['admin', 'staff'] as const) for (const width of role === 'st
     expect(data.metrics).toHaveLength(role === 'admin' ? 8 : 6)
     if (role === 'staff') {
       await expect(page.getByRole('heading', { name: 'Staff Dashboard', exact: true })).toBeVisible()
-      await expect(page.getByText("Today's laundry operations at a glance.")).toBeVisible()
-      await expect(page.getByText("Today's order status and pickup queue.")).toHaveCount(0)
+      await expect(page.locator('.dashboard-heading p')).toHaveCount(0)
+      await expect(page.locator('.dashboard-group-heading p')).toHaveCount(0)
+      await expect(page.getByRole('heading', { name: 'Popular Services' })).toHaveCount(0)
+      await expect(page.getByRole('heading', { name: 'Recent Orders' })).toHaveCount(0)
       await expect(page.locator('.dashboard-group').first()).toHaveCSS('row-gap', '16px')
-      const titleBox = (await page.getByRole('heading', { name: 'Daily Operations', exact: true }).boundingBox())!
-      const iconBox = (await page.getByRole('region', { name: 'Daily Operations' }).locator('.dashboard-group-icon').boundingBox())!
+      const titleBox = (await page.getByRole('heading', { name: 'Order Queue', exact: true }).boundingBox())!
+      const iconBox = (await page.getByRole('region', { name: 'Order Queue' }).locator('.dashboard-group-icon').boundingBox())!
       expect(Math.abs((titleBox.y + titleBox.height / 2) - (iconBox.y + iconBox.height / 2))).toBeLessThanOrEqual(1)
       const heading = page.locator('.dashboard-heading')
       const newOrder = heading.getByRole('button', { name: 'New Order' })
       await expect(newOrder).toHaveAttribute('href', data.urls.newOrder)
       await expect(newOrder).toHaveCSS('height', '36px')
-      await expect(page.getByRole('link', { name: 'View All' })).toHaveAttribute('href', data.urls.orders)
+      expect(data.queues.map((queue: { key: string }) => queue.key)).toEqual(['ready', 'process', 'receipt'])
+      for (const queue of data.queues) {
+        const panel = page.locator(`[data-queue=${queue.key}]`)
+        await expect(panel.getByRole('link', { name: 'View All' })).toHaveAttribute('href', queue.href)
+        await expect(panel.locator('.dashboard-count')).toHaveText(String(queue.total))
+        for (const row of queue.rows) await expect(panel.getByRole('link', { name: row.reference, exact: true }).filter({ visible: true })).toHaveAttribute('href', row.url)
+      }
+      await expect(page.locator('[data-queue=ready] th', { hasText: 'Status' })).toHaveCount(0)
       await expect(page.locator('.dashboard-content')).toHaveCSS('padding-left', width < 768 ? '16px' : width < 1024 ? '24px' : '32px')
       await expect(heading).toHaveCSS('font-family', /Geist Sans/)
       await expect(page.locator('[data-metric]').first()).toHaveCSS('border-radius', '14px')
-      await expect(page.locator('.dashboard-metric-value').first()).toHaveCSS('font-size', '26px')
+      await expect(page.locator('.dashboard-group-key')).toHaveCount(1)
+      await expect(page.locator('.dashboard-group-key [data-metric]')).toHaveCount(4)
+      await expect(page.locator('.dashboard-metric-value').first()).toHaveCSS('font-size', '30px')
       const grid = page.locator('.dashboard-metrics').first()
-      expect(await grid.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(width < 768 ? 1 : width < 1024 ? 2 : 3)
+      expect(await grid.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(width < 768 ? 1 : width < 1024 ? 2 : 4)
       if (width >= 1024) {
-        const widths = await page.locator('.dashboard-metric').evaluateAll(cards => cards.map(card => card.getBoundingClientRect().width))
+        const widths = await page.locator('.dashboard-group-key .dashboard-metric').evaluateAll(cards => cards.map(card => card.getBoundingClientRect().width))
         expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1)
       }
       expect(data.popular).toEqual([])
@@ -287,7 +298,7 @@ test('server rendering stays usable without JavaScript and explicit rollback ret
   const serverPage = await context.newPage()
   await serverPage.goto('/dashboard/')
   await expect(serverPage.locator('#laundrix-dashboard')).toHaveAttribute('data-renderer', 'server')
-  await expect(serverPage.locator('[data-metric]')).toHaveCount(13)
+  await expect(serverPage.locator('[data-metric]')).toHaveCount(8)
   await serverPage.getByRole('link', { name: 'Today', exact: true }).click()
   await expect(serverPage).toHaveURL(/days=1$/)
   await expect(serverPage.locator('[data-metric="today"]')).toHaveCount(0)
@@ -309,7 +320,7 @@ test('failed stylesheet returns to Jinja; blocked script retains complete server
   await page.route('**/react-dashboard/dashboard.js', route => route.abort())
   await page.goto('/dashboard/')
   await expect(page.locator('#laundrix-dashboard')).toHaveAttribute('data-renderer', 'server')
-  await expect(page.locator('[data-metric]')).toHaveCount(13)
+  await expect(page.locator('[data-metric]')).toHaveCount(8)
 })
 
 for (const role of ['admin', 'staff'] as const) for (const width of [320, 768, 1440]) test(`${role} first server paint and React retain geometry at ${width}px`, async ({ page }) => {
@@ -319,7 +330,7 @@ for (const role of ['admin', 'staff'] as const) for (const width of [320, 768, 1
   const gate = new Promise<void>(resolve => { release = resolve })
   await page.route('**/react-dashboard/dashboard.js', async route => { await gate; await route.continue() })
   await page.goto('/dashboard/', { waitUntil: 'commit' })
-  await expect(page.locator('[data-metric]')).toHaveCount(role === 'admin' ? 13 : 6)
+  await expect(page.locator('[data-metric]')).toHaveCount(role === 'admin' ? 8 : 6)
   await page.waitForFunction(() => Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel=stylesheet]')).every(link => Boolean(link.sheet)))
   await page.evaluate(() => document.fonts.ready)
   const before = await page.locator('.dashboard-heading, [data-metric], .dashboard-panels').evaluateAll(elements => elements.map(element => {

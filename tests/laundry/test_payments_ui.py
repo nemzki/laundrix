@@ -261,6 +261,25 @@ def test_dashboards_show_payment_figures(admin_client, staff_client, pay):
     assert "revenue" not in staff_metrics
 
 
+def test_staff_dashboard_has_work_queues_and_no_analytics(staff_client, pay):
+    order_from(place(staff_client, PARTIAL_CASH))
+    match = re.search(r'id="laundrix-dashboard-data">(.*?)</script>', page(staff_client, "/dashboard/staff"), re.DOTALL)
+    assert match is not None
+    data = json.loads(match.group(1))
+    assert data["description"] == "" and data["popular"] == [] and data["recent"] == []
+    assert [m["key"] for m in data["metrics"]] == [
+        "awaiting_receipt", "pending", "processing", "ready", "today", "owing_count"]
+    assert {m["group"] for m in data["metrics"]} == {"Order Queue", "Today"}
+    assert not any(m.get("scope") or m.get("trend") for m in data["metrics"])
+    assert "filter" not in data
+    queues = {q["key"]: q for q in data["queues"]}
+    assert list(queues) == ["ready", "process", "receipt"]
+    assert (queues["ready"]["total"], queues["process"]["total"], queues["receipt"]["total"]) == (0, 1, 1)
+    row = queues["receipt"]["rows"][0]
+    assert row["balance"] == "\u20b1100.00" and row["owing"] is True and row["customer"] and row["contact"]
+    assert queues["ready"]["show_status"] is False and queues["receipt"]["show_status"] is True
+
+
 def test_navigation_is_role_aware(admin_client, staff_client, pay):
     staff_html = page(staff_client, "/orders/")
     assert "Outstanding Balances" in staff_html and 'href="/payments/"' not in staff_html

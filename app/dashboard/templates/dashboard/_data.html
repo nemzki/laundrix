@@ -18,15 +18,15 @@
   ] %}
 {% else %}
   {% set view.metrics = [
-    dict(key='today', label="Today's Orders", value=stats.today|string, group='Key Metrics', icon='plus', scope='Created today'),
-    dict(key='pending', label='Pending Orders', value=stats.pending|string, group='Key Metrics', icon='orders', scope='Need processing'),
-    dict(key='ready', label='Ready for Pickup', value=stats.ready|string, group='Key Metrics', icon='ready', scope='Pickup queue'),
-    dict(key='awaiting_receipt', label='Awaiting Receipt Confirmation', value=stats.awaiting_receipt|string, group='Key Metrics', icon='alert', scope='Need receipt confirmation'),
-    dict(key='processing', label='Processing', value=stats.processing|string, group='Daily Operations', icon='processing'),
-    dict(key='owing_count', label='Orders With Balance', value=stats.owing_count|string, group='Daily Operations', icon='receipt')
+    dict(key='awaiting_receipt', label='Awaiting Receipt Confirmation', value=stats.awaiting_receipt|string, group='Order Queue', icon='alert'),
+    dict(key='pending', label='Pending Orders', value=stats.pending|string, group='Order Queue', icon='orders'),
+    dict(key='processing', label='Processing', value=stats.processing|string, group='Order Queue', icon='processing', href=url_for('orders.index', status=order_status.PROCESSING)),
+    dict(key='ready', label='Ready for Pickup', value=stats.ready|string, group='Order Queue', icon='ready', href=url_for('orders.index', status=order_status.READY)),
+    dict(key='today', label="Today's Orders", value=stats.today|string, group='Today', icon='plus'),
+    dict(key='owing_count', label='Orders With Balance', value=stats.owing_count|string, group='Today', icon='receipt', href=url_for('payments.outstanding'))
   ] %}
 {% endif %}
-{% for o in stats.recent %}
+{% for o in (stats.recent if admin_area else []) %}
   {% set view.recent = view.recent + [dict(reference=o.reference, customer=o.customer_name, total=o.total|peso,
     status=o.status|status_label, value=o.status, tone=o.status|status_tone, url=url_for('orders.detail', reference=o.reference))] %}
 {% endfor %}
@@ -52,9 +52,10 @@
     initials=user_initials(current_user)|trim, label='Admin' if admin_area else 'Staff'),
   metrics=view.metrics, recent=view.recent, popular=view.popular, navigation=view.groups,
   group_details=({
-    'Key Metrics': dict(icon='orders', description='Today\'s order flow and items that need attention.'),
-    'Daily Operations': dict(icon='processing', description='Additional order and payment status counts.')
+    'Order Queue': dict(icon='orders'),
+    'Today': dict(icon='dashboard')
   } if not admin_area else {}),
+  queues=(staff_queues if not admin_area else []),
   refresh_url=url_for('dashboard.admin_data' if admin_area else 'dashboard.staff_data'),
   urls=dict(home=url_for('dashboard.index'), newOrder=url_for('orders.new_order'), orders=url_for('orders.index'),
     customers=url_for('orders.customers') if admin_area else url_for('payments.outstanding'),

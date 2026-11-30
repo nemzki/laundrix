@@ -207,3 +207,17 @@ body.app [data-admin-navigation] .lx-sidebar__user-name { overflow: hidden; text
   .lx-react.lx-dashboard .dashboard-group-key,
   .lx-dash .lx-dash__group--key { padding: 12px; }
 }
+
+/* Staff work queues: the same card, heading and table treatment as the admin dashboard. */
+.lx-react.lx-dashboard .dashboard-queues { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.lx-react.lx-dashboard .dashboard-count {
+  display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px;
+  background: var(--accent); color: var(--primary); font-size: 12px; line-height: 18px; font-weight: 600;
+  font-variant-numeric: tabular-nums; vertical-align: 1px;
+}
+.lx-react.lx-dashboard .dashboard-queue-table th:nth-child(n) { width: auto; }
+.lx-react.lx-dashboard .dashboard-queue-table th:nth-child(2) { width: 32%; }
+.lx-react.lx-dashboard .dashboard-customer { display: block; font-weight: 500; }
+.lx-react.lx-dashboard .dashboard-contact { display: block; font-size: 12px; line-height: 18px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.lx-react.lx-dashboard .dashboard-balance { font-variant-numeric: tabular-nums; }
+.lx-react.lx-dashboard .dashboard-balance[data-owing] { color: var(--lx-paint-amber-ink, #b45309); font-weight: 600; }

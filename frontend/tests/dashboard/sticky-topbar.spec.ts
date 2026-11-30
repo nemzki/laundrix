@@ -53,7 +53,7 @@ for (const role of ['admin', 'staff'] as const) for (const width of [320, 390, 7
     await page.locator('form[data-auth-form] button[type=submit]').click()
     await expect(page.locator('#laundrix-dashboard')).toHaveAttribute('data-renderer', 'react')
     const dashboard = JSON.parse((await page.locator('#laundrix-dashboard-data').textContent())!)
-    const detail: string = dashboard.recent[0].url
+    const detail: string = (dashboard.recent[0] ?? dashboard.queues.flatMap((q: { rows: { url: string }[] }) => q.rows)[0]).url
     const destinations = dashboard.navigation.flatMap((group: { items: { url: string }[] }) => group.items.map(item => item.url))
     const adminForms: string[] = []
     if (role === 'admin') {
