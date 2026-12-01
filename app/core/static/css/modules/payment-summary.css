@@ -40,6 +40,7 @@ body.app.payment-summary-page #payment-summary-reports h2 { margin: 0; font-size
 body.internal-ui .payment-summary-table :is(th, td) { padding: 10px 12px; font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
 body.internal-ui .payment-summary-table th { font-size: 12px; font-weight: 500; }
 .payment-summary-table .num { text-align: right; }
+body.internal-ui .payment-summary-table tfoot td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 body.internal-ui .payment-summary-table tfoot :is(th, td) { border-top: 1px solid var(--lx-border); font-size: 13px; font-weight: 600; background: transparent; }
 .payment-summary-report .table-wrap:focus-visible { outline: 2px solid var(--lx-primary); outline-offset: 2px; }
 .payment-summary-empty { display: grid; justify-items: center; gap: 6px; padding: 20px 8px; text-align: center; }
