@@ -273,10 +273,10 @@ test('all linked KPI datasets use the same action-free records layout', async ({
     await expect(page).toHaveURL(/dashboard_days=7/)
     if (link.key === 'period_orders') {
       await records.getByLabel('Rows per page').selectOption('30')
+      await expect(page).toHaveURL(/per_page=30/)
       const footer = await records.locator('.dashboard-records-footer').innerText()
       const total = Number(footer.match(/of ([\d,]+) records/)?.[1].replaceAll(',', ''))
       expect(await records.locator('tbody tr').count()).toBe(Math.min(30, total))
-      await expect(page).toHaveURL(/per_page=30/)
     }
   }
   expect(errors).toEqual([])
