@@ -5,7 +5,6 @@
       <a class="analytics-period" href="{{ url_for(request.endpoint, days=days, ui=request.args.get('ui')) }}"{% if period.days == days|string %} aria-current="page"{% endif %}>{{ 'Today' if days == 1 else 'Overall' if days == 'overall' else 'Last ' ~ days ~ ' Days' }}</a>
     {% endfor %}
   </nav>
-  {% if admin_area %}<button class="analytics-period dashboard-filter-action dashboard-export-trigger" type="button" aria-expanded="false" aria-controls="dashboard-export-dropdown">{{ lucide('download', 16) }}Export Data</button><div class="dashboard-export-dropdown" id="dashboard-export-dropdown" hidden></div>{% endif %}
   <details{% if period.days == 'custom' or period_error %} open{% endif %}>
     <summary class="analytics-period dashboard-filter-action"{% if period.days == 'custom' %} aria-current="page"{% endif %}>{{ lucide('calendar', 16) }}Custom Date Range</summary>
     <form class="dashboard-date-form" method="get">
@@ -16,6 +15,7 @@
       <button class="analytics-btn" type="submit">Apply</button>
     </form>
   </details>
+  {% if admin_area %}<button class="analytics-period dashboard-filter-action dashboard-export-trigger" type="button" aria-expanded="false" aria-controls="dashboard-export-dropdown">{{ lucide('download', 16) }}Export Data</button><div class="dashboard-export-dropdown" id="dashboard-export-dropdown" hidden></div>{% endif %}
   <p class="dashboard-filter-context" role="status">{{ period_start }} – {{ period_end }} · Philippine time</p>
   {% if period.days != '1' %}<a class="analytics-period dashboard-filter-action" href="{{ url_for(request.endpoint, days=1, ui=request.args.get('ui')) }}">{{ lucide('rotate-ccw', 16) }}Reset</a>{% endif %}
   {% if period_error %}<p class="analytics-notice" data-tone="warn" role="alert">{{ period_error }}</p>{% endif %}

@@ -43,9 +43,6 @@ export function DateFilter({ filter, loading, error, changePeriod, onExport }: {
       {presets.map(([days, label]) => <button className="analytics-period" type="button" key={days}
         aria-pressed={selected === days} onClick={() => selectPreset(days)}>{label}</button>)}
     </div>
-    {onExport && <button className="analytics-period dashboard-filter-action dashboard-export-trigger" type="button" onClick={onExport} aria-expanded="false" aria-controls="dashboard-export-dropdown">
-      <Download size={16} aria-hidden="true" />Export Data
-    </button>}{onExport && <div className="dashboard-export-dropdown" id="dashboard-export-dropdown" hidden />}
     <Popover open={customOpen} onOpenChange={setCustomOpen}>
       <PopoverTrigger type="button" className="analytics-period dashboard-filter-action" aria-pressed={selected === 'custom'}>
         <CalendarDays size={16} aria-hidden="true" />Custom Date Range
@@ -59,6 +56,9 @@ export function DateFilter({ filter, loading, error, changePeriod, onExport }: {
       {(error || filter.error) && <p className="analytics-notice" data-tone="warn" role="alert">{error || filter.error}</p>}
       </PopoverContent>
     </Popover>
+    {onExport && <><button className="analytics-period dashboard-filter-action dashboard-export-trigger" type="button" onClick={onExport} aria-expanded="false" aria-controls="dashboard-export-dropdown">
+      <Download size={16} aria-hidden="true" />Export Data
+    </button><div className="dashboard-export-dropdown" id="dashboard-export-dropdown" hidden /></>}
     <p className="dashboard-filter-context" role="status">
       {loading ? 'Updating dashboard…' : `${filter.start} – ${filter.end} · Philippine time`}
     </p>

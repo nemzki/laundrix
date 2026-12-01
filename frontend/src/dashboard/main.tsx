@@ -44,6 +44,9 @@ try {
         onReady={() => {
           if (analytics) host.querySelector('[data-dashboard-analytics-target]')?.append(analytics)
           if (charts) host.querySelector('[data-dashboard-charts-target]')?.append(charts)
+          const exportPanel = host.querySelector('.dashboard-export')
+          const exportDropdown = host.querySelector('#dashboard-export-dropdown')
+          if (exportPanel && exportDropdown) exportDropdown.append(exportPanel)
           host.dataset.renderer = 'react'
           host.dataset.ready = 'true'
           const target = location.hash.slice(1)
