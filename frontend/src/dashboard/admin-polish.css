@@ -40,6 +40,21 @@
 .lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-group-heading > div { display: flex; align-items: center; min-height: 32px; }
 .lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-group-icon { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 9px; color: var(--primary); background: var(--accent); }
 .lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-group-icon svg { display: block; width: 18px; height: 18px; }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-content { gap: 20px; }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-data { gap: 20px; }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-group-key { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-group-key .dashboard-group-heading { margin-bottom: 0; }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-metrics { gap: 12px; }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-metric { min-height: 118px; }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-panel-activity { border-top: 0; }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-queues { display: grid; gap: 16px; }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-panel-heading { align-items: flex-start; }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-panel-heading h2 { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-count { min-width: 26px; height: 26px; }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-recent-mobile article { grid-template-columns: minmax(0, 1fr) auto; }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-recent-mobile article .dashboard-reference { align-self: center; }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-recent-mobile article .dashboard-status { grid-column: 2; grid-row: 1; justify-self: end; }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-queue-empty { display: flex; flex-direction: column; gap: 2px; }
 
 @media (max-width: 1023px) {
   .lx-react.lx-dashboard .dashboard-metrics { grid-template-columns: minmax(0, 1fr); }

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { CalendarDays, RotateCcw } from 'lucide-react'
+import { CalendarDays, RotateCcw, Download } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@prototype/components/ui/popover'
 import { dashboardPortal } from './portal'
 import type { DashboardData } from './data'
@@ -8,8 +8,8 @@ type Filter = NonNullable<DashboardData['filter']>
 type ChangePeriod = (params: URLSearchParams) => void
 const presets = [['1', 'Today'], ['7', 'Last 7 Days'], ['30', 'Last 30 Days'], ['90', 'Last 90 Days'], ['overall', 'Overall']]
 
-export function DateFilter({ filter, loading, error, changePeriod }: {
-  filter: Filter; loading: boolean; error: string | null; changePeriod: ChangePeriod
+export function DateFilter({ filter, loading, error, changePeriod, onExport }: {
+  filter: Filter; loading: boolean; error: string | null; changePeriod: ChangePeriod; onExport?: () => void
 }) {
   const [customOpen, setCustomOpen] = useState(false)
   const [start, setStart] = useState(filter.start)
@@ -43,6 +43,9 @@ export function DateFilter({ filter, loading, error, changePeriod }: {
       {presets.map(([days, label]) => <button className="analytics-period" type="button" key={days}
         aria-pressed={selected === days} onClick={() => selectPreset(days)}>{label}</button>)}
     </div>
+    {onExport && <button className="analytics-period dashboard-filter-action dashboard-export-trigger" type="button" onClick={onExport} aria-expanded="false" aria-controls="dashboard-export-dropdown">
+      <Download size={16} aria-hidden="true" />Export Data
+    </button>}{onExport && <div className="dashboard-export-dropdown" id="dashboard-export-dropdown" hidden />}
     <Popover open={customOpen} onOpenChange={setCustomOpen}>
       <PopoverTrigger type="button" className="analytics-period dashboard-filter-action" aria-pressed={selected === 'custom'}>
         <CalendarDays size={16} aria-hidden="true" />Custom Date Range

@@ -4,6 +4,17 @@
    (the site's CSP forbids it). The server re-validates everything, so this file is convenience only. */
 (function () {
   "use strict";
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest(".dashboard-export-trigger");
+    if (!button || document.getElementById("laundrix-dashboard")?.dataset.renderer !== "server") { return; }
+    var dropdown = document.getElementById("dashboard-export-dropdown");
+    var panel = document.querySelector(".dashboard-export");
+    if (!dropdown || !panel) { return; }
+    dropdown.appendChild(panel);
+    dropdown.hidden = !dropdown.hidden;
+    button.setAttribute("aria-expanded", String(!dropdown.hidden));
+    if (!dropdown.hidden) { panel.open = true; }
+  });
   var form = document.getElementById("export-form");
   var cfgEl = document.getElementById("analytics-export-config");
   if (!form || !cfgEl) { return; }

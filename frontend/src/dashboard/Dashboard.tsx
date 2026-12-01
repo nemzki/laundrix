@@ -49,8 +49,9 @@ function WorkQueues({ data }: { data: DashboardData }) {
   return <div className="dashboard-queues">{data.queues.map(queue => {
     const status = (row: typeof queue.rows[number]) => <span className="dashboard-status" data-tone={row.tone} data-laundry-status={row.value}>{row.status}</span>
     const balance = (row: typeof queue.rows[number]) => <span className="dashboard-balance" data-owing={row.owing || undefined}>{row.balance}</span>
+    const emptyCopy = queue.key === 'receipt' ? 'No orders need confirmation.' : queue.key === 'ready' ? 'No orders are waiting for pickup.' : 'No orders are waiting to be processed.'
     return <Card className="dashboard-card dashboard-panel dashboard-panel-activity" key={queue.key} data-queue={queue.key} aria-label={queue.title}>
-      <div className="dashboard-panel-heading"><h2>{queue.title}<span className="dashboard-count">{queue.total}</span></h2><a href={queue.href}>View All</a></div>
+      <div className="dashboard-panel-heading"><div><h2>{queue.title}<span className="dashboard-count">{queue.total}</span></h2><p className="dashboard-queue-hint">{queue.key === 'receipt' ? 'Confirm received orders first' : queue.key === 'ready' ? 'Release completed orders to customers' : 'Oldest orders are listed first'}</p></div><a href={queue.href}>View All</a></div>
       {queue.rows.length ? <><div className="dashboard-recent-desktop"><Table className="dashboard-table dashboard-queue-table"><caption className="sr-only">{queue.title}</caption>
         <TableHeader><TableRow><TableHead scope="col">Order</TableHead><TableHead scope="col">Customer</TableHead>{queue.show_status && <TableHead scope="col">Status</TableHead>}<TableHead scope="col" className="dashboard-currency">Balance</TableHead><TableHead scope="col" className="dashboard-currency">Waiting</TableHead></TableRow></TableHeader>
         <TableBody>{queue.rows.map(row => <TableRow key={row.reference}><TableCell><a className="dashboard-reference" href={row.url}>{row.reference}</a></TableCell>
@@ -58,7 +59,7 @@ function WorkQueues({ data }: { data: DashboardData }) {
           {queue.show_status && <TableCell>{status(row)}</TableCell>}<TableCell className="dashboard-currency">{balance(row)}</TableCell><TableCell className="dashboard-currency">{row.waiting}</TableCell></TableRow>)}</TableBody>
       </Table></div><div className="dashboard-recent-mobile">{queue.rows.map(row => <article key={row.reference}><a className="dashboard-reference" href={row.url}>{row.reference}</a>
         <p>{row.customer}<span className="dashboard-contact">{row.contact}</span></p><p>{balance(row)}<span className="dashboard-contact">{row.waiting}</span></p>{queue.show_status && status(row)}</article>)}</div></> :
-        <div className="dashboard-empty"><strong>Nothing here</strong></div>}
+        <div className="dashboard-empty dashboard-queue-empty"><strong>All caught up</strong><p>{emptyCopy}</p></div>}
     </Card>
   })}</div>
 }
@@ -177,7 +178,7 @@ export function Dashboard({ data: initial, onReady }: { data: DashboardData; onR
               {TrendIcon && <TrendIcon size={14} aria-hidden={true} />}<span>{metric.trend.label}</span>
               <span className="dashboard-metric-trend-caption">{metric.trend.caption}</span>
             </div>}
-            {metric.scope && <p className="dashboard-metric-scope">{metric.scope}</p>}</div><span className="dashboard-metric-icon"><Icon size={18} aria-hidden={true} /></span></>
+            {metric.scope && <p className="dashboard-metric-scope">{metric.scope}</p>}{data.role === 'staff' && metric.key === 'awaiting_receipt' && Number(metric.value) > 0 && <span className="dashboard-metric-action">Needs attention</span>}</div><span className="dashboard-metric-icon"><Icon size={18} aria-hidden={true} /></span></>
           return metric.href
             ? <a data-slot="card" className="dashboard-card dashboard-metric" key={metric.key} data-metric={metric.key} href={metric.href}>{content}</a>
             : <Card className="dashboard-card dashboard-metric" key={metric.key} data-metric={metric.key}>{content}</Card>
@@ -192,7 +193,16 @@ export function Dashboard({ data: initial, onReady }: { data: DashboardData; onR
       <div className="dashboard-heading"><div><h1>{data.title}</h1>{data.description && <p>{data.description}</p>}</div>
         <Button className="dashboard-primary" nativeButton={false} render={<a href={data.urls.newOrder} />}><Plus aria-hidden="true" />New Order</Button>
       </div>
-      {data.filter && <DateFilter filter={data.filter} loading={loading} error={error} changePeriod={changePeriod} />}
+      {data.filter && <DateFilter filter={data.filter} loading={loading} error={error} changePeriod={changePeriod} onExport={data.role === 'admin' ? () => {
+        const button = document.querySelector<HTMLButtonElement>('.dashboard-export-trigger')
+        const dropdown = document.getElementById('dashboard-export-dropdown')
+        const panel = document.querySelector<HTMLDetailsElement>('.dashboard-export')
+        if (!button || !dropdown || !panel) return
+        if (panel.parentElement !== dropdown) dropdown.appendChild(panel)
+        dropdown.hidden = !dropdown.hidden
+        button.setAttribute('aria-expanded', String(!dropdown.hidden))
+        if (!dropdown.hidden) panel.open = true
+      } : undefined} />}
       <div className="dashboard-data" aria-busy={loading || undefined}>
       {data.role === 'admin' ? <>{renderGroup('Key Metrics')}{renderGroup('Operational Status')}</> : groups.map(renderGroup)}
       {data.role === 'admin' ? <div className="dashboard-panels dashboard-panels-single"><RecentOrders data={data} /></div> : <WorkQueues data={data} />}

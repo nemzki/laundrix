@@ -27,6 +27,11 @@
 .lx-react.lx-dashboard .dashboard-panel { padding: 0; gap: 0; }
 .lx-react.lx-dashboard .dashboard-panel-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px; }
 .lx-react.lx-dashboard .dashboard-panel-heading a { color: var(--primary); font-size: 13px; }
+.lx-react.lx-dashboard .dashboard-queue-hint { margin-top: 3px; color: var(--muted-foreground); font-size: 12px; }
+.lx-react.lx-dashboard .dashboard-metric-action { display: inline-flex; margin-top: 8px; padding: 3px 8px; border-radius: 999px; background: var(--lx-paint-amber-bg, #fffbeb); color: var(--lx-paint-amber-ink, #b45309); font-size: 11px; font-weight: 600; }
+.lx-react.lx-dashboard .dashboard-queue-empty { text-align: left; padding: 18px 16px; }
+.lx-react.lx-dashboard .dashboard-export-dropdown { flex: 1 0 100%; order: 10; width: 100%; }
+.lx-react.lx-dashboard .dashboard-export-dropdown > .dashboard-export { margin-top: 8px; }
 .lx-react.lx-dashboard .dashboard-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13px; line-height: 1.5; }
 .lx-react.lx-dashboard .dashboard-table th, .lx-react.lx-dashboard .dashboard-table td { padding: 12px 16px !important; text-align: left; white-space: normal; overflow-wrap: anywhere; border-bottom: 1px solid var(--border); }
 .lx-react.lx-dashboard .dashboard-table th { color: var(--muted-foreground); background: var(--muted); font-size: 12px; font-weight: 500; }

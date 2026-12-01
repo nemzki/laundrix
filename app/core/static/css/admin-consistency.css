@@ -201,6 +201,14 @@ body.app [data-admin-navigation] .lx-sidebar__user-name { overflow: hidden; text
 .lx-react.lx-dashboard .dashboard-group-supporting .dashboard-metric-icon { width: 30px; height: 30px; top: 12px; right: 12px; }
 .lx-react.lx-dashboard .dashboard-panel-activity,
 .lx-dash .lx-dash__recent--priority { border-top: 3px solid var(--primary, #2563eb); }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-group-key { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-group-key .dashboard-group-heading { margin-bottom: 0; }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-group-key .dashboard-metric { background: var(--lx-paint-surface, #fff); }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-popular li { border-top: 0; }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-popular li + li { border-top: 1px solid var(--lx-paint-border, #e2e8f0); }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-panels { gap: 16px; }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-panel { border-radius: 14px; }
+.lx-react.lx-dashboard[data-dashboard-role=staff] .dashboard-metric { min-height: 112px; }
 .lx-react.lx-dashboard .dashboard-panel-activity .dashboard-panel-heading h2,
 .lx-dash .lx-dash__recent--priority .card-head h2 { font-size: 15px; font-weight: 600; }
 @media (max-width: 767px) {

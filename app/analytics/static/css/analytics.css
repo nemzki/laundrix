@@ -30,6 +30,9 @@
 .dashboard-date-form .analytics-btn { height: 32px; }
 .dashboard-filter-context { margin: 0; color: var(--lx-paint-muted-text, var(--lx-muted)); font-size: 12px; }
 .dashboard-filter .analytics-notice { flex-basis: 100%; margin: 0; }
+.dashboard-export-dropdown { flex-basis: 100%; width: 100%; }
+.dashboard-export-dropdown[hidden] { display: none; }
+.dashboard-export-dropdown > .dashboard-export { margin-top: 8px; }
 .dashboard-metric-scope { margin: 2px 0 0; color: var(--lx-paint-muted-text, var(--lx-muted)); font-size: 12px; line-height: 1.35; }
 .lx-react.lx-dashboard a.dashboard-metric { text-decoration: none; color: inherit; }
 .lx-react.lx-dashboard[data-dashboard-role=admin] .dashboard-group a.dashboard-metric:hover,

@@ -188,7 +188,7 @@ def _staff_queues():
 def _staff_data():
     return dict(
         dashboard_title="Staff Dashboard",
-        dashboard_description="",
+        dashboard_description="Prioritize orders awaiting confirmation, processing, and pickup.",
         admin_area=False,
         stats=dashboard_stats(),
         staff_queues=_staff_queues(),
