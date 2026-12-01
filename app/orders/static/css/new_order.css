@@ -106,17 +106,14 @@
 .new-order-page #wizard .detail-card, .new-order-page #wizard .extra, .new-order-page #wizard .pay-entry, .new-order-page #wizard .review-block { border-radius: 10px; padding: 16px; background: var(--lx-paint-surface, #fff); margin-bottom: 16px; }
 .new-order-page #wizard .detail-card h3, .new-order-page #wizard .pay-entry h3, .new-order-page #wizard .review-block h3 { font-size: 14px; font-weight: 600; }
 .new-order-page #wizard #details-list { display: grid; gap: 0; margin-top: 6px; }
-.new-order-page #wizard .detail-card { display: grid; grid-template-columns: minmax(0,1fr) auto; grid-template-rows: auto auto; gap: 6px 12px; padding: 8px 2px; min-height: 0; margin: 0; align-items: start; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; }
-.new-order-page #wizard .detail-card:first-child { padding-top: 2px; }
-.new-order-page #wizard .detail-card:last-child { border-bottom: 0; }
-.new-order-page #wizard .detail-identity { min-width: 0; }
-.new-order-page #wizard .detail-identity { grid-column: 1; grid-row: 1; }
-.new-order-page #wizard .detail-identity h3 { margin: 0 0 1px; line-height: 18px; overflow-wrap: anywhere; font-size: 13px; }
-.new-order-page #wizard .detail-identity p { margin: 0; font-size: 11px; line-height: 15px; }
-.new-order-page #wizard .detail-card .form-grid { display: flex; grid-column: 1 / -1; grid-row: 2; justify-content: flex-end; align-items: flex-start; flex-wrap: wrap; gap: 7px 12px; margin: 0; min-width: 0; }
-.new-order-page #wizard .detail-card .form-grid .field { display: grid; grid-template-columns: minmax(0,1fr); justify-items: end; gap: 3px; flex: 0 1 180px; min-width: min(100%, 150px); margin: 0; text-align: right; }
-.new-order-page #wizard .detail-card .form-grid label { grid-column: 1; grid-row: auto; margin: 0; font-size: 11px; line-height: 14px; text-align: right; }
-.new-order-page #wizard .detail-card .form-grid .hint { grid-column: 1; grid-row: auto; margin: 0; font-size: 10px; line-height: 13px; text-align: right; }
+.new-order-page #wizard .detail-card { display: grid; grid-template-columns: minmax(0,1fr) auto; grid-template-rows: auto auto; gap: 12px 16px; padding: 16px; min-width: 0; margin: 0; align-items: start; border: 1px solid var(--border); border-radius: 10px; background: var(--lx-paint-surface, #fff); }
+.new-order-page #wizard .detail-identity { grid-column: 1; grid-row: 1; min-width: 0; }
+.new-order-page #wizard .detail-identity h3 { margin: 0 0 3px; line-height: 20px; overflow-wrap: anywhere; font-size: 14px; }
+.new-order-page #wizard .detail-identity p { margin: 0; font-size: 12px; line-height: 17px; }
+.new-order-page #wizard .detail-card .form-grid { display: flex; grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; align-items: flex-start; flex-wrap: wrap; gap: 12px 20px; margin: 0; min-width: 0; }
+.new-order-page #wizard .detail-card .form-grid .field { display: grid; grid-template-columns: minmax(0,1fr); justify-items: start; gap: 5px; flex: 0 1 220px; min-width: min(100%, 180px); margin: 0; text-align: left; }
+.new-order-page #wizard .detail-card .form-grid label { grid-column: 1; grid-row: auto; margin: 0; font-size: 12px; line-height: 17px; text-align: left; }
+.new-order-page #wizard .detail-card .form-grid .hint { grid-column: 1; grid-row: auto; margin: 0; font-size: 11px; line-height: 15px; text-align: left; }
 .new-order-page #wizard .detail-quantity { grid-column: 1; grid-row: auto; display: grid; grid-template-columns: 30px minmax(0,1fr) 30px; align-items: stretch; width: 100%; max-width: 170px; min-height: 32px; overflow: hidden; border: 1px solid var(--border); border-radius: 7px; background: var(--lx-paint-surface, #fff); }
 .new-order-page #wizard .detail-quantity__button { display: grid; place-items: center; min-width: 30px; min-height: 30px; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 15px; line-height: 1; cursor: pointer; transition: background-color .15s ease, color .15s ease; }
 .new-order-page #wizard .detail-quantity__button:first-child { border-right: 1px solid var(--border); }
@@ -130,7 +127,7 @@
 .new-order-page #wizard .order-instructions { margin-top: 16px; }
 .new-order-page #wizard .order-instructions textarea { width: 100%; resize: vertical; }
 .new-order-page #wizard .order-instructions #order-notes-count { display: block; text-align: right; margin-top: 4px; }
-.new-order-page #wizard .detail-line-total { text-align: right; white-space: nowrap; font: inherit; font-size: 13px; line-height: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.new-order-page #wizard .detail-line-total { grid-column: 2; grid-row: 1; align-self: start; text-align: right; white-space: nowrap; font: inherit; font-size: 14px; line-height: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .new-order-page #wizard .detail-line-total[data-estimated]::after { content: 'Estimate'; display: block; font-size: 11px; line-height: 16px; color: var(--muted); font-weight: 400; }
 .new-order-page #wizard .detail-card > .field-error { grid-column: 1 / -1; margin: 0; }
 .new-order-page #wizard .side-customer-row { display: flex; justify-content: space-between; align-items: start; gap: 12px; margin-top: 12px; }
@@ -140,13 +137,11 @@
 /* RESPONSIVE: Fit service details on narrower screens */
 @media (max-width: 1150px) {
  .new-order-page #wizard .detail-card { grid-template-columns: minmax(0,1fr) auto; }
- .new-order-page #wizard .detail-card .form-grid { grid-column: 1 / -1; }
- .new-order-page #wizard .detail-line-total { grid-column: 2; grid-row: 1; align-self: start; }
 }
 @media (max-width: 767px) {
- .new-order-page #wizard .detail-card .form-grid { grid-column: 1 / -1; }
- .new-order-page #wizard .detail-card .form-grid { justify-content: flex-end; }
- .new-order-page #wizard .detail-line-total { grid-column: 2; grid-row: 1; }
+ .new-order-page #wizard .detail-card { gap: 10px 8px; padding: 12px; }
+ .new-order-page #wizard .detail-card .form-grid { grid-column: 1 / -1; gap: 12px; }
+ .new-order-page #wizard .detail-card .form-grid .field { flex-basis: 100%; min-width: 100%; }
  .new-order-page #wizard .detail-quantity { max-width: 200px; min-height: 36px; grid-template-columns: 36px minmax(0,1fr) 36px; }
  .new-order-page #wizard .detail-quantity__button { min-width: 36px; min-height: 34px; }
  .new-order-page #wizard .detail-quantity__input.input { min-height: 34px; }

@@ -81,6 +81,7 @@
         var reference = field("pr-" + (index + 1));
         var option = select.selectedOptions[0];
         reference.required = select.value === "gcash" || Boolean(option && option.dataset.requiresReference === "1");
+        reference.closest("[data-reference-field]").hidden = !select.value || !(select.value === "gcash" || Boolean(option && option.dataset.requiresReference === "1"));
         reference.setCustomValidity(reference.required && !reference.value.trim() ? "Enter a reference number for this payment method." : "");
         var label = paymentForm.querySelector('label[for="' + reference.id + '"]');
         label.textContent = (select.value === "gcash" ? "GCash Reference No." : "Reference No.") + (reference.required ? " (Required)" : " (Optional)");

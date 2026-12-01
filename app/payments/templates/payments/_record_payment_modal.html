@@ -21,7 +21,7 @@
               <label for="pa-1">Amount Received (PHP)</label>
               <div class="payment-amount"><span aria-hidden="true">&#8369;</span><input class="input" id="pa-1" name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" max="{{ order.balance_due }}" value="{{ order.balance_due }}" required></div>
             </div>
-            <div class="field span-2">
+            <div class="field span-2" data-reference-field>
               <label for="pr-1">Reference No. (Optional)</label>
               <input class="input" id="pr-1" name="reference" maxlength="64" autocomplete="off">
             </div>
@@ -40,7 +40,7 @@
                 <label for="pa-2">Amount (PHP)</label>
                 <div class="payment-amount"><span aria-hidden="true">&#8369;</span><input class="input" id="pa-2" name="amount" type="number" inputmode="decimal" step="0.01" min="0.01"></div>
               </div>
-              <div class="field span-2">
+              <div class="field span-2" data-reference-field>
                 <label for="pr-2">Reference No. (Optional)</label>
                 <input class="input" id="pr-2" name="reference" maxlength="64" autocomplete="off">
               </div>
