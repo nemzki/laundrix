@@ -1,12 +1,15 @@
 """Order pages and JSON endpoints: order list, new-order wizard, quote, confirmation, customer directory and status updates."""
 
 import secrets
+from datetime import date
 
 from flask import abort, current_app, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user
 from sqlalchemy import func
 
 from app.core.decorators import role_required
+from app.core.dashboard_filter import dashboard_filter_context
+from app.core.timeutil import local_day_bounds_utc
 from app.extensions import db
 from app.models import Customer, Order, OrderStatus, Role, Service, ServiceAddon, ServicePackage
 from app.orders import bp, services
@@ -44,16 +47,39 @@ def index():
     """Order list page with search, status and payment filters, and pagination."""
     term = request.args.get("q", "").strip()
     status = request.args.get("status", "")
+    if status not in (*OrderStatus.FLOW, "pending_queue"):
+        status = ""
     payment = request.args.get("payment", "")
+    service = request.args.get("service", "").strip()[:150]
+    waiting_pickup = request.args.get("waiting_pickup") == "1"
     if payment not in ("unpaid", "partial", "paid"):
         payment = ""
+    receipt = request.args.get("receipt", "")
+    if receipt != "awaiting":
+        receipt = ""
+    raw_from, raw_to = request.args.get("from", ""), request.args.get("to", "")
+    try:
+        d_from = date.fromisoformat(raw_from) if raw_from else None
+        d_to = date.fromisoformat(raw_to) if raw_to else None
+    except ValueError:
+        d_from = d_to = None
+    dashboard_filter = dashboard_filter_context(request.args)
+    local_from = local_day_bounds_utc(d_from)[0] if d_from else None
+    local_to = local_day_bounds_utc(d_to)[1] if d_to else None
+    base_from = local_day_bounds_utc(dashboard_filter["start"])[0] if dashboard_filter else None
+    base_to = local_day_bounds_utc(dashboard_filter["end"])[1] if dashboard_filter else None
+    created_from = max(v for v in (local_from, base_from) if v is not None) if local_from or base_from else None
+    created_to = min(v for v in (local_to, base_to) if v is not None) if local_to or base_to else None
     page = request.args.get("page", 1, type=int)
+    counts = services.status_counts((created_from, created_to)) if created_from or created_to else services.status_counts()
     pagination = db.paginate(
-        services.order_query(term, status, payment), page=max(page, 1), per_page=services.PAGE_SIZE, error_out=False
+        services.order_query(term, status, payment, receipt, created_from, created_to, service, waiting_pickup), page=max(page, 1), per_page=services.PAGE_SIZE, error_out=False
     )
     return render_template(
         "orders/index.html", pagination=pagination, orders=pagination.items,
-        term=term, status=status, payment=payment, statuses=OrderStatus, counts=services.status_counts(),
+        term=term, status=status, payment=payment, receipt=receipt, from_date=d_from.isoformat() if d_from else (dashboard_filter["start"].isoformat() if dashboard_filter else ""),
+        to_date=d_to.isoformat() if d_to else (dashboard_filter["end"].isoformat() if dashboard_filter else ""), service=service, waiting_pickup=waiting_pickup,
+        statuses=OrderStatus, counts=counts, dashboard_filter=dashboard_filter,
     )
 
 
@@ -149,6 +175,7 @@ def customers():
     # Approved customer-directory integration: stable paging and existing ledger eligibility.
     dashboard_range = None
     dashboard_args = {}
+    dashboard_filter = dashboard_filter_context(request.args)
     new_customers_only = request.args.get("scope") == "created"
     if "dashboard_days" in request.args:
         from app.analytics.charts import reporting_period
@@ -161,6 +188,9 @@ def customers():
             abort(400, str(exc))
         dashboard_range = (start, end)
         dashboard_args = {f"dashboard_{key}": value for key, value in period.items()}
+        if dashboard_filter:
+            dashboard_args["dashboard_filter"] = "1"
+            dashboard_args["dashboard_kpi"] = dashboard_filter["kpi_key"]
         if new_customers_only:
             dashboard_args["scope"] = "created"
     sort = "za" if dashboard_args and request.args.get("sort") == "za" else "az"
@@ -189,6 +219,7 @@ def customers():
         customer_filter=customer_filter, profiles=services.directory_profiles(pagination.items),
         directory_count=db.session.scalar(db.select(func.count(Customer.id))),
         dashboard_args=dashboard_args, dashboard_range=dashboard_range, sort=sort, page_sizes=page_sizes,
+        dashboard_filter=dashboard_filter,
     )
 
 
@@ -230,11 +261,14 @@ def directory_customer(customer_id):
 def detail(reference):
     """Order detail page: items, payments, allowed status changes and the SMS panel."""
     order = _get_order_or_404(reference)
+    return_to = request.args.get("return_to", "")
+    if not return_to.startswith("/orders/") or return_to.startswith("//"):
+        return_to = url_for("orders.index")
     return render_template(
         "orders/detail.html", order=order, transitions=services.allowed_transitions(order, current_user),
         statuses=OrderStatus, methods=payment_services.active_methods(),
         idempotency_key=secrets.token_urlsafe(12), is_admin=current_user.role == Role.ADMIN,
-        sms=sms_services.view(order),
+        sms=sms_services.view(order), return_to=return_to,
     )
 
 

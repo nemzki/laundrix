@@ -28,7 +28,7 @@
 {% block body_class %}{{ super() }} order-detail-page{% endblock %}
 {% block page_head %}
 <link rel="stylesheet" href="{{ url_for('orders.static', filename='css/payment_modal.css') }}"><link rel="stylesheet" href="{{ url_for('orders.static', filename='css/orders.css') }}"><link rel="stylesheet" href="{{ url_for('orders.static', filename='css/order_detail_layout.css') }}">{% endblock %}
-{% block page_title %}<a class="order-detail__back" href="{{ url_for('orders.index') }}">{{ icon('arrow-left', 14) }} Back to Manage Orders</a><span class="order-detail__title-row"><span>{{ order.reference }}</span><span class="status status-{{ order.status|status_tone }}" data-laundry-status="{{ order.status }}" aria-label="Current laundry status">{{ laundry_label }}</span><span class="status status-{{ order.payment_status|payment_status_tone }}" data-payment-status="{{ order.payment_status }}" aria-label="Current payment status">{{ order.payment_status|payment_status_label }}</span></span>{% endblock %}
+{% block page_title %}<a class="order-detail__back" href="{{ return_to }}">{{ icon('arrow-left', 14) }} Back to Manage Orders</a><span class="order-detail__title-row"><span>{{ order.reference }}</span><span class="status status-{{ order.status|status_tone }}" data-laundry-status="{{ order.status }}" aria-label="Current laundry status">{{ laundry_label }}</span><span class="status status-{{ order.payment_status|payment_status_tone }}" data-payment-status="{{ order.payment_status }}" aria-label="Current payment status">{{ order.payment_status|payment_status_label }}</span></span>{% endblock %}
 {% block page_subtitle %}Created {{ order.created_at|localdt }} by {{ (order.created_by.full_name or order.created_by.email) if order.created_by else 'Unknown user' }}{% endblock %}
 {% block page_actions %}
 <div class="order-detail-head-actions">
@@ -49,14 +49,14 @@
   owing=(order.is_payment_tracked and order.balance_due > 0),
   laundry=order.status|status_label, laundryValue=order.status, laundryTone=order.status|status_tone,
   payment=order.payment_status|payment_status_label, paymentValue=order.payment_status, paymentTone=order.payment_status|payment_status_tone,
-  awaiting=not order.received_at, detailUrl=url_for('orders.detail',reference=order.reference),
+  awaiting=not order.received_at, detailUrl=url_for('orders.detail',reference=order.reference,return_to=return_to),
   stubUrl=url_for('orders.stub',reference=order.reference),
   receiptUrl=url_for('orders.confirm_received',reference=order.reference)
 )|tojson }}</script>
 
 <!-- ORDER: Order workflow, charges, and customer details --><section class="order-detail" aria-label="Order Details"
          data-ref="{{ order.reference }}"
-         data-current-status="{{ laundry_label }}" data-balance="{{ order.balance_due if order.is_payment_tracked else 0 }}" data-balance-label="{{ order.balance_due|peso if order.is_payment_tracked else '\u2014' }}" data-detail-url="{{ url_for('orders.detail', reference=order.reference) }}">
+         data-current-status="{{ laundry_label }}" data-balance="{{ order.balance_due if order.is_payment_tracked else 0 }}" data-balance-label="{{ order.balance_due|peso if order.is_payment_tracked else '\u2014' }}" data-detail-url="{{ url_for('orders.detail', reference=order.reference, return_to=return_to) }}">
 
   <div class="order-detail__layout">
   <section class="order-detail__tracker card" aria-labelledby="laundry-status-heading">

@@ -3,23 +3,33 @@
 {% from "core/_icons.html" import icon %}
 {% from "orders/_customer_components.html" import avatar, add_icon %}
 {% from 'dashboard/_record_controls.html' import hidden_args, record_search, record_select, record_reset, record_footer, back_to_dashboard %}
+{% from 'dashboard/_kpi_filter_banner.html' import kpi_filter_banner %}
+{% from 'core/_active_filter_banner.html' import active_filter_banner %}
 {% set index_url = url_for('orders.customers', **dashboard_args) %}
+{% set clear_dashboard_url = url_for('orders.customers', q=term or none, filter=customer_filter, sort=sort if sort != 'az' else none) %}
+{% set customer_page_args = dict(dashboard_args, q=term or none, filter=customer_filter, sort=sort if sort != 'az' else none) %}
+{% set extra_filters = [] %}
+{% if term %}{% set extra_filters = extra_filters + [dict(label='Search: ' ~ term, url=url_for('orders.customers', **dict(customer_page_args, q=none, page=none)))] %}{% endif %}
+{% if customer_filter != 'all' %}{% set extra_filters = extra_filters + [dict(label='Status: ' ~ ('With Balance' if customer_filter == 'owing' else 'Settled'), url=url_for('orders.customers', **dict(customer_page_args, filter='all', page=none)))] %}{% endif %}
+{% if sort != 'az' %}{% set extra_filters = extra_filters + [dict(label='Sort: Name Z–A', url=url_for('orders.customers', **dict(customer_page_args, sort=none, page=none)))] %}{% endif %}
 {% block title %}Customers &middot; Laundrix{% endblock %}
 {% block body_class %}{{ super() }} customers-page{% endblock %}
-{% block page_head %}<link rel="stylesheet" href="{{ url_for('orders.static',filename='css/customers.css') }}">
-  {% if dashboard_range %}<link rel="stylesheet" href="{{ url_for('dashboard.static', filename='css/records.css') }}">{% endif %}
+{% block page_head %}<link rel="stylesheet" href="{{ url_for('orders.static',filename='css/customers.css',v='aligned-filters-20261201') }}">
+  {% if dashboard_range and not dashboard_filter %}<link rel="stylesheet" href="{{ url_for('dashboard.static', filename='css/records.css') }}">{% endif %}
+  {% if dashboard_filter %}<link rel="stylesheet" href="{{ url_for('core.static', filename='css/modules/dashboard-kpi-filter.css', v='kpi-banner-20261201-v2') }}">{% endif %}
 {% endblock %}
 {% block page_title %}Customers{% endblock %}
-{% block page_subtitle %}{% if dashboard_range %}{{ 'New customers' if dashboard_args.get('scope') == 'created' else 'All time' }} · Dashboard period {{ dashboard_range[0].strftime('%b %d, %Y') }} – {{ dashboard_range[1].strftime('%b %d, %Y') }} · <strong data-directory-count>{{ pagination.total }}</strong> matching customers
+{% block page_subtitle %}{% if dashboard_filter %}<span data-directory-count>{{ pagination.total }}</span> customers registered during {{ dashboard_filter.label }} ({{ dashboard_filter.start.strftime('%b %d, %Y') }} &ndash; {{ dashboard_filter.end.strftime('%b %d, %Y') }}).
+  {% elif dashboard_range %}{{ 'New customers' if dashboard_args.get('scope') == 'created' else 'All time' }} &middot; Dashboard period {{ dashboard_range[0].strftime('%b %d, %Y') }} &ndash; {{ dashboard_range[1].strftime('%b %d, %Y') }} &middot; <strong data-directory-count>{{ pagination.total }}</strong> matching customers
   {% else %}<span data-directory-count>{{ directory_count }}</span> customers in the directory.{% endif %}
 {% endblock %}
-{% block page_actions %}{% if dashboard_range %}
+{% block page_actions %}{% if dashboard_range and not dashboard_filter %}
   {{ back_to_dashboard(url_for('dashboard.admin_dashboard', **dict(days=dashboard_args.dashboard_days, start=dashboard_args.get('dashboard_start'), end=dashboard_args.get('dashboard_end')))) }}
   {% else %}<a class="btn btn-primary" href="{{ url_for('orders.new_order') }}" data-add-customer>{{ add_icon() }} Add Customer</a>{% endif %}
 {% endblock %}
 {% block content %}
 <!-- API: Customer filters and backend endpoint URLs --><section class="cm" data-customer-directory data-index-url="{{ url_for('orders.customers', **dict(dashboard_args, per_page=pagination.per_page)) if dashboard_range else index_url }}" data-create-url="{{ url_for('orders.create_customer') }}">
-  {% if dashboard_range %}
+  {% if dashboard_range and not dashboard_filter %}
   <div class="card dashboard-records" aria-label="Customer records">
     <form class="cm-filters dashboard-records-filters" method="get" action="{{ url_for('orders.customers') }}" role="search">
       {{ hidden_args(dict(dashboard_args, per_page=pagination.per_page)) }}
@@ -30,6 +40,7 @@
       {{ record_reset(url_for('orders.customers', **dict(dashboard_args, per_page=pagination.per_page)), customer=true) }}
     </form>
     <div data-customer-results data-page="{{ pagination.page }}" data-pages="{{ pagination.pages }}" data-total="{{ pagination.total }}">
+      {{ active_filter_banner(extra_filters, url_for('orders.customers', **dict(dashboard_args, per_page=pagination.per_page))) }}
       {% if customers %}
       <div class="table-wrap" tabindex="0" role="region" aria-label="Customer records table">
         <table class="table">
@@ -52,12 +63,19 @@
   {% else %}
   <div class="card cm-panel">
     <!-- Fields and controls submitted together to the form action. --><form class="cm-filters" method="get" action="{{ url_for('orders.customers') }}" role="search">
+      {{ hidden_args(dashboard_args) }}
       <div class="cm-search">{{ icon('search',16) }}<label class="tw:sr-only" for="customer-search">Search Name or Mobile Number</label><input class="input" id="customer-search" type="search" name="q" value="{{ term }}" placeholder="Search Name or Mobile Number" autocomplete="off"></div>
       <label class="tw:sr-only" for="customer-filter">Customer filter</label><select class="input cm-filter" id="customer-filter" name="filter">{% for value,label in [('all','All Customers'),('owing','With Outstanding Balance'),('settled','No Outstanding Balance')] %}<option value="{{ value }}"{% if customer_filter == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      <label class="tw:sr-only" for="customer-sort">Sort customers</label><select class="input cm-filter" id="customer-sort" name="sort"><option value="az"{% if sort == 'az' %} selected{% endif %}>Name A–Z</option><option value="za"{% if sort == 'za' %} selected{% endif %}>Name Z–A</option></select>
       <button class="btn btn-outline cm-native-submit" type="submit">Search</button>
-      <a class="btn cm-clear" href="{{ url_for('orders.customers') }}" data-customer-page{% if not term and customer_filter == 'all' %} hidden{% endif %}>Clear Filters</a>
+    <a class="btn cm-clear" href="{{ url_for('orders.customers') }}" data-customer-page{% if not term and customer_filter == 'all' and not dashboard_filter %} hidden{% endif %}>Clear All Filters</a>
     </form>
     <div data-customer-results data-page="{{ pagination.page }}" data-pages="{{ pagination.pages }}" data-total="{{ pagination.total }}">
+      {% if dashboard_filter %}
+      {{ kpi_filter_banner(dashboard_filter, 'Total Customers', 'Showing customers registered within the selected reporting period.', clear_dashboard_url, extra_filters) }}
+      {% else %}
+      {{ active_filter_banner(extra_filters, url_for('orders.customers')) }}
+      {% endif %}
       <div class="cm-table-wrap"><table class="cm-table"><caption class="tw:sr-only">Customer directory</caption>
         <colgroup><col class="cm-col-customer"><col class="cm-col-contact"><col class="cm-col-orders"><col class="cm-col-date"><col class="cm-col-balance"><col class="cm-col-action"></colgroup>
         <thead><tr>{% for label in ['Customer','Contact Number','Orders','Last Order','Balance','Action'] %}<th scope="col"{% if label in ['Orders','Balance'] %} class="num"{% endif %}>{{ label }}</th>{% endfor %}</tr></thead>
@@ -70,7 +88,7 @@
           <td><div class="cm-actions"><button class="btn btn-outline cm-edit cm-enhanced-only" type="button" data-edit-customer aria-label="Edit {{ customer.full_name }}" data-edit-hint="Edit Customer">{{ icon('edit',16) }}</button><button class="btn btn-outline cm-enhanced-only" type="button" data-view-customer>View</button></div></td>
         </tr>{% else %}<tr><td colspan="6" class="cm-empty"><strong>{{ 'No customers match your filters.' if term or customer_filter != 'all' else 'No customers yet' }}</strong><p>{{ 'Try another search or clear your filters.' if term or customer_filter != 'all' else 'Add a customer or use the existing New Order workflow.' }}</p></td></tr>{% endfor %}</tbody>
       </table></div>
-      <!-- Supporting links or actions at the end of this part of the page. --><footer class="cm-pagination"><span>Showing {{ (pagination.page-1)*pagination.per_page+1 if customers else 0 }}&ndash;{{ (pagination.page-1)*pagination.per_page+customers|length if customers else 0 }} of {{ pagination.total }} customers</span>{{ render_pagination(pagination,'orders.customers',q=term or none,filter=customer_filter) }}</footer>
+      <!-- Supporting links or actions at the end of this part of the page. --><footer class="cm-pagination"><span>Showing {{ (pagination.page-1)*pagination.per_page+1 if customers else 0 }}&ndash;{{ (pagination.page-1)*pagination.per_page+customers|length if customers else 0 }} of {{ pagination.total }} customers</span>{{ render_pagination(pagination,'orders.customers', **customer_page_args) }}</footer>
     </div>
     <div class="cm-load-error" data-customer-load-error role="alert" hidden>Customers could not be loaded. <button class="btn btn-outline" type="button" data-customer-retry>Retry</button></div>
   </div>
@@ -83,6 +101,6 @@
 </dialog>
 {% include 'orders/_customer_modal.html' %}
 {% endblock %}
-{% block page_scripts %}<script src="{{ url_for('orders.static',filename='js/customers.js') }}" defer></script>
-  {% if dashboard_range %}<script src="{{ url_for('dashboard.static', filename='js/records.js') }}" defer></script>{% endif %}
+{% block page_scripts %}<script src="{{ url_for('orders.static',filename='js/customers.js',v='kpi-filter-context-20261201-v2') }}" defer></script>
+  {% if dashboard_range and not dashboard_filter %}<script src="{{ url_for('dashboard.static', filename='js/records.js') }}" defer></script>{% endif %}
 {% endblock %}

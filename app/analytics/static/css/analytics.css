@@ -29,6 +29,7 @@
 }
 .dashboard-date-form .analytics-btn { height: 32px; }
 .dashboard-filter-context { margin: 0; color: var(--lx-paint-muted-text, var(--lx-muted)); font-size: 12px; }
+.dashboard-export .export-active-filter-banner { margin: 0 16px 14px; }
 .dashboard-filter .analytics-notice { flex-basis: 100%; margin: 0; }
 .dashboard-export-dropdown { flex-basis: 100%; width: 100%; }
 .dashboard-export-dropdown[hidden] { display: none; }
@@ -284,6 +285,9 @@
   margin-top: 3px; font-size: 28px; line-height: 35px; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
 }
 .lx-react.lx-dashboard[data-dashboard-role=admin] .analytics-kpis .dashboard-metric-scope { font-size: 11px; }
+.lx-react.lx-dashboard .analytics-kpis a.dashboard-metric { cursor:pointer; transition:border-color .15s ease, box-shadow .15s ease, transform .15s ease; }
+.lx-react.lx-dashboard .analytics-kpis a.dashboard-metric:hover { border-color:var(--lx-paint-blue, var(--lx-primary)); box-shadow:0 4px 14px rgb(15 23 42 / 8%); transform:translateY(-1px); }
+@media(prefers-reduced-motion:reduce) { .lx-react.lx-dashboard .analytics-kpis a.dashboard-metric { transition:none; } }
 .lx-react.lx-dashboard[data-dashboard-role=admin] .analytics-kpis a:hover { border-color: var(--lx-primary, #3478F6); }
 .lx-react.lx-dashboard[data-dashboard-role=admin] .analytics-kpis a:focus-visible { outline: 2px solid var(--lx-primary, #3478F6); outline-offset: 2px; }
 .lx-react.lx-dashboard[data-dashboard-role=admin] .analytics-section-heading { margin-bottom: 16px; }

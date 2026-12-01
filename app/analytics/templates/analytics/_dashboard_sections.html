@@ -57,7 +57,8 @@
         {{ lucide('chevron-down', 16) }}
       </summary>
       <div class="analytics-body">
-        <form class="export-form" id="export-form" method="get" action="{{ url_for('analytics.export') }}" data-preview-url="{{ url_for('analytics.export_preview') }}" novalidate>
+        {% set default_export_dataset = export_config|first %}
+        <form class="export-form" id="export-form" method="get" action="{{ url_for('analytics.export') }}" data-preview-url="{{ url_for('analytics.export_preview') }}" data-default-dataset="{{ default_export_dataset }}" data-default-start="{{ export_defaults.start }}" data-default-end="{{ export_defaults.end }}" novalidate>
           <p class="analytics-meta">Exports exclude customer phone numbers.</p>
           <input type="hidden" name="custom" value="1">
           {% for name, value in period.items() %}<input type="hidden" data-dashboard-period name="dashboard_{{ name }}" value="{{ value }}">{% endfor %}
@@ -98,6 +99,14 @@
             </div>
             {% endfor %}
           </section>
+
+          <aside class="active-filter-banner export-active-filter-banner" id="export-active-filters" aria-label="Active export filters" hidden>
+            <div class="active-filter-banner-content">
+              <strong class="active-filter-banner-title">Active Export Filters</strong>
+              <div class="active-filter-banner-chips" id="export-active-filter-chips"></div>
+            </div>
+            <button class="active-filter-banner-clear" id="export-clear-filters" type="button">Clear Filters</button>
+          </aside>
 
           <section class="export-section" aria-labelledby="export-columns-heading">
             <div class="export-columns-head">

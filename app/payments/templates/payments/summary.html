@@ -1,6 +1,7 @@
 {% extends "core/app_shell.html" %}
 {% from "core/_icons.html" import icon %}
 {% from "payments/_finance_nav.html" import finance_nav %}
+{% from "core/_active_filter_banner.html" import active_filter_banner %}
 {% block title %}Payment Summary &middot; Laundrix{% endblock %}
 {% block body_class %}{{ super() }} payment-summary-page{% endblock %}
 {% block page_head %}
@@ -20,6 +21,9 @@
   </a>
   {% endfor %}
 </nav>
+{% if period != 'daily' %}
+{{ active_filter_banner([], url_for('payments.summary'), clear_label='Reset Period', heading='Reporting Period', context_label='Period: ' ~ period_names[period]) }}
+{% endif %}
 <!-- Group the content and controls for payment management in one section. --><section id="payment-summary-kpis" class="payment-summary-kpis" aria-label="Payment summary totals">
   <article class="card payment-summary-kpi">
     <div class="payment-summary-kpi-heading"><h2>Collected ({{ period_names[period] }})</h2><span class="payment-summary-icon">{{ icon('receipt', 18) }}</span></div>

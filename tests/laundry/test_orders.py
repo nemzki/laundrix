@@ -195,6 +195,8 @@ def test_admin_and_staff_can_list_search_and_view(admin_client, staff_client, ca
         assert ref in c.get("/orders/?q=ana").get_data(as_text=True)
         assert ref not in c.get("/orders/?q=zzzzzz").get_data(as_text=True)
         assert ref in c.get("/orders/?status=order_received").get_data(as_text=True)
+        invalid_status = c.get("/orders/?status=not-a-status").get_data(as_text=True)
+        assert ref in invalid_status and 'class="active-filter-banner"' not in invalid_status
         assert c.get(f"/orders/{ref}").status_code == 200
         assert c.get("/orders/LX-NOPE").status_code == 404
         assert c.get("/orders/?page=999").status_code == 200

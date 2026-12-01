@@ -6,23 +6,25 @@
 {% if admin_area %}
   {% set origin = dict(dashboard_days=period.days, dashboard_start=period.get('start'), dashboard_end=period.get('end')) %}
   {% set route_period = dict(origin, days=period.days, start=period.get('start'), end=period.get('end')) %}
+  {% set table_period = dict(**{'from': period.start, 'to': period.end}) %}
+  {% set drilldown_period = dict(table_period, dashboard_filter='1', dashboard_days=period.days, dashboard_start=period.start, dashboard_end=period.end) %}
   {% set view.metrics = [
-    dict(key='period_orders', label='Orders Created', value=charts.summary.orders|string, group='Key Metrics', icon='orders', scope=(none if period.days == 'overall' else 'Orders created during selected period'), trend=metric_trends.orders_created, href=url_for('dashboard.records', metric='orders', **route_period)),
-    dict(key='new_customers', label='Total Customers', value=period_customer_count|string, group='Key Metrics', icon='users', scope=(none if period.days == 'overall' else 'Customers registered during selected period'), trend=metric_trends.new_customers, href=url_for('orders.customers', scope='created', **origin)),
-    dict(key='revenue', label='Revenue Collected', value=charts.summary.revenue|peso, group='Key Metrics', icon='wallet', scope=(none if period.days == 'overall' else 'Payments minus reversals during selected period'), trend=metric_trends.revenue, href=url_for('dashboard.records', metric='revenue', **route_period)),
-    dict(key='owing_total', label='Outstanding Balance', value=period_balance|peso, group='Key Metrics', icon='wallet', scope=('Current all-time balance' if period.days == 'overall' else 'Current balance · orders created in selected period'), href=url_for('dashboard.records', metric='balance', balance_scope='period', **route_period)),
-    dict(key='pending', label='Pending Processing', value=stats.pending|string, group='Operational Status', icon='orders', scope='Current status', href=url_for('dashboard.records', metric='pending', **route_period)),
-    dict(key='processing', label='Processing', value=stats.processing|string, group='Operational Status', icon='processing', scope='Current status', href=url_for('dashboard.records', metric='status', status=order_status.PROCESSING, **route_period)),
-    dict(key='ready', label='Ready for Pickup', value=stats.ready|string, group='Operational Status', icon='ready', scope='Current status', href=url_for('dashboard.records', metric='status', status=order_status.READY, **route_period)),
-    dict(key='owing_count', label='Orders with Balance', value=stats.owing_count|string, group='Operational Status', icon='receipt', scope='Current unpaid balances', href=url_for('dashboard.records', metric='balance', **route_period)),
+    dict(key='period_orders', label='Orders Created', value=charts.summary.orders|string, group='Key Metrics', icon='orders', scope=(none if period.days == 'overall' else 'Orders created during selected period'), trend=metric_trends.orders_created, href=url_for('orders.index', **dict(drilldown_period, dashboard_kpi='orders_created'))),
+    dict(key='new_customers', label='Total Customers', value=period_customer_count|string, group='Key Metrics', icon='users', scope=(none if period.days == 'overall' else 'Customers registered during selected period'), trend=metric_trends.new_customers, href=url_for('orders.customers', scope='created', **dict(origin, dashboard_filter='1', dashboard_kpi='total_customers'))),
+    dict(key='revenue', label='Revenue Collected', value=charts.summary.revenue|peso, group='Key Metrics', icon='wallet', scope=(none if period.days == 'overall' else 'Payments minus reversals during selected period'), trend=metric_trends.revenue, href=url_for('payments.records', **dict(drilldown_period, dashboard_kpi='revenue_collected'))),
+    dict(key='owing_total', label='Outstanding Balance', value=period_balance|peso, group='Key Metrics', icon='wallet', scope=('Current all-time balance' if period.days == 'overall' else 'Current balance · orders created in selected period'), href=url_for('payments.outstanding', **dict(drilldown_period, dashboard_kpi='outstanding_balance'))),
+    dict(key='pending', label='Pending Processing', value=stats.pending|string, group='Operational Status', icon='orders', scope='Current status', href=url_for('orders.index', status='pending_queue')),
+    dict(key='processing', label='Processing', value=stats.processing|string, group='Operational Status', icon='processing', scope='Current status', href=url_for('orders.index', status=order_status.PROCESSING)),
+    dict(key='ready', label='Ready for Pickup', value=stats.ready|string, group='Operational Status', icon='ready', scope='Current status', href=url_for('orders.index', status=order_status.READY)),
+    dict(key='owing_count', label='Orders with Balance', value=stats.owing_count|string, group='Operational Status', icon='receipt', scope='Current unpaid balances', href=url_for('payments.outstanding')),
   ] %}
 {% else %}
   {% set view.metrics = [
-    dict(key='awaiting_receipt', label='Awaiting Receipt Confirmation', value=stats.awaiting_receipt|string, group='Order Queue', icon='alert'),
-    dict(key='pending', label='Pending Orders', value=stats.pending|string, group='Order Queue', icon='orders'),
+    dict(key='awaiting_receipt', label='Awaiting Receipt Confirmation', value=stats.awaiting_receipt|string, group='Order Queue', icon='alert', href=url_for('orders.index', receipt='awaiting')),
+    dict(key='pending', label='Pending Orders', value=stats.pending|string, group='Order Queue', icon='orders', href=url_for('orders.index')),
     dict(key='processing', label='Processing', value=stats.processing|string, group='Order Queue', icon='processing', href=url_for('orders.index', status=order_status.PROCESSING)),
     dict(key='ready', label='Ready for Pickup', value=stats.ready|string, group='Order Queue', icon='ready', href=url_for('orders.index', status=order_status.READY)),
-    dict(key='today', label="Today's Orders", value=stats.today|string, group='Today', icon='plus'),
+    dict(key='today', label="Today's Orders", value=stats.today|string, group='Today', icon='plus', href=url_for('orders.index')),
     dict(key='owing_count', label='Orders With Balance', value=stats.owing_count|string, group='Today', icon='receipt', href=url_for('payments.outstanding'))
   ] %}
 {% endif %}

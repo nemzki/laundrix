@@ -1,5 +1,6 @@
 {% extends "core/app_shell.html" %}
 {% from "core/_lucide.html" import lucide %}
+{% from "core/_active_filter_banner.html" import active_filter_banner %}
 {% block title %}Audit Logs | Laundrix{% endblock %}
 {% block page_title %}Audit Logs{% endblock %}
 {% block page_subtitle %}Review recorded system activities and user actions.{% endblock %}
@@ -15,6 +16,15 @@
 {% macro role_badge(row) %}<span class="audit-badge audit-badge--{{ 'admin' if row.actor_role == 'admin' else 'info' if row.actor_role == 'staff' else 'neutral' }}">{{ role(row) }}</span>{% endmacro %}
 {% macro result(row) %}<span class="audit-badge audit-badge--{{ 'success' if row.success else 'danger' }}">{{ 'Succeeded' if row.success else 'Failed' }}</span>{% endmacro %}
 {% macro value(v) %}{{ '—' if v is none else 'Yes' if v is sameas true else 'No' if v is sameas false else v }}{% endmacro %}
+{% set active_filters = [] %}
+{% if f.q %}{% set active_filters = active_filters + [dict(label='Search: ' ~ f.q, url=url_for('audit.index', **dict(dict(f.params, q=none), page=none)))] %}{% endif %}
+{% if f.actor %}{% set active_filters = active_filters + [dict(label='Actor: ' ~ f.actor, url=url_for('audit.index', **dict(dict(f.params, actor=none), page=none)))] %}{% endif %}
+{% if f.action %}{% set active_filters = active_filters + [dict(label='Action: ' ~ action_labels.get(f.action, f.action), url=url_for('audit.index', **dict(dict(f.params, action=none), page=none)))] %}{% endif %}
+{% if f.module %}{% set active_filters = active_filters + [dict(label='Module: ' ~ module_labels.get(f.module, f.module), url=url_for('audit.index', **dict(dict(f.params, module=none), page=none)))] %}{% endif %}
+{% if f.status %}{% set active_filters = active_filters + [dict(label='Result: ' ~ ('Succeeded' if f.status == 'success' else 'Failed'), url=url_for('audit.index', **dict(dict(f.params, status=none), page=none)))] %}{% endif %}
+{% if f.day %}{% set active_filters = active_filters + [dict(label='Day: ' ~ f.day, url=url_for('audit.index', **dict(dict(f.params, day=none), page=none)))] %}{% endif %}
+{% if f.start %}{% set active_filters = active_filters + [dict(label='From: ' ~ f.start, url=url_for('audit.index', **dict(dict(f.params, start=none), page=none)))] %}{% endif %}
+{% if f.end %}{% set active_filters = active_filters + [dict(label='To: ' ~ f.end, url=url_for('audit.index', **dict(dict(f.params, end=none), page=none)))] %}{% endif %}
 {% block content %}
 <section class="card audit-card" id="audit-logs" aria-label="Audit log entries">
   <div class="audit-filters">
@@ -47,7 +57,7 @@
       </div>
     </form>
   </div>
-  {% if f.active %}<p class="audit-count"><span class="audit-badge">Filters applied</span></p>{% endif %}
+  {{ active_filter_banner(active_filters, url_for('audit.index')) }}
 
   {% for notice in f.notices %}<p class="audit-notice" role="status">{{ notice }}</p>{% endfor %}
 

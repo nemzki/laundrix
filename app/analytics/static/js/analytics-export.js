@@ -30,6 +30,11 @@
   var submitBtn = document.getElementById("export-submit");
   var previewUrl = form.getAttribute("data-preview-url");
   var disclosure = form.closest("details");
+  var activeBanner = document.getElementById("export-active-filters");
+  var activeChips = document.getElementById("export-active-filter-chips");
+  var defaultDataset = form.getAttribute("data-default-dataset");
+  var defaultStart = form.getAttribute("data-default-start");
+  var defaultEnd = form.getAttribute("data-default-end");
   var STORE = "laundrix.export.columns.";
   var lastPreview = null;      // { ok, rows, too_many, limit } for the current form values
   var timer = null;
@@ -41,6 +46,53 @@
   function columnSet() { return form.querySelector('.export-columnset[data-dataset="' + dataset() + '"]'); }
   function columnBoxes() { return all('input[name="columns"]', columnSet()); }
   function checkedKeys() { return columnBoxes().filter(function (b) { return b.checked; }).map(function (b) { return b.value; }); }
+
+  function addFilterChip(label, remove) {
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "active-filter-banner-chip";
+    button.setAttribute("aria-label", "Remove " + label + " filter");
+    button.appendChild(document.createTextNode(label + " "));
+    var close = document.createElement("span");
+    close.setAttribute("aria-hidden", "true");
+    close.textContent = "\u00d7";
+    button.appendChild(close);
+    button.addEventListener("click", remove);
+    activeChips.appendChild(button);
+  }
+
+  function updateActiveFilters() {
+    activeChips.replaceChildren();
+    if (dataset() !== defaultDataset) {
+      addFilterChip("Records: " + config[dataset()].label, function () {
+        datasetSelect.value = defaultDataset;
+        datasetSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    }
+    if (startInput.value !== defaultStart || endInput.value !== defaultEnd) {
+      addFilterChip("Date range: " + startInput.value + " – " + endInput.value, function () {
+        startInput.value = defaultStart;
+        endInput.value = defaultEnd;
+        startInput.dispatchEvent(new Event("change", { bubbles: true }));
+        endInput.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    }
+    var filters = config[dataset()].filters;
+    filters.forEach(function (filter) {
+      var boxes = all('input[name="' + filter.name + '"]', form.querySelector('.export-filterset[data-dataset="' + dataset() + '"]'));
+      var checked = boxes.filter(function (box) { return box.checked; });
+      if (!checked.length || checked.length === boxes.length) { return; }
+      checked.forEach(function (box) {
+        var option = filter.options.filter(function (item) { return item.value === box.value; })[0];
+        if (!option) { return; }
+        addFilterChip(filter.label + ": " + option.label, function () {
+          box.checked = false;
+          box.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+      });
+    });
+    activeBanner.hidden = activeChips.childElementCount === 0;
+  }
 
   /* ---------- remember the last column choice (per dataset, per browser) ---------- */
   function save() {
@@ -83,6 +135,7 @@
     });
     restore(ds);
     columnsChanged();
+    updateActiveFilters();
   }
 
   function updateButton() {
@@ -149,9 +202,17 @@
     else if (t === startInput || t === endInput || t.type === "checkbox") {
       schedulePreview();
     }
+    updateActiveFilters();
+  });
+  document.getElementById("export-clear-filters").addEventListener("click", function () {
+    datasetSelect.value = defaultDataset;
+    startInput.value = defaultStart;
+    endInput.value = defaultEnd;
+    all(".export-filter input[type=checkbox]").forEach(function (box) { box.checked = false; });
+    showDataset();
   });
   all("[data-range-days]").forEach(function (b) {
-    b.addEventListener("click", function () { setRange(b.getAttribute("data-range-days")); });
+    b.addEventListener("click", function () { setRange(b.getAttribute("data-range-days")); updateActiveFilters(); });
   });
   all("[data-preset]").forEach(function (b) {
     b.addEventListener("click", function () {

@@ -10,25 +10,29 @@ body.app.manage-orders-page .page-header p { font-size:13px; line-height:20px; }
 /* Layout and containers. Arrange the main regions and control the space between them. */
 .mo .mo-panel { margin:0; padding:0; border:1px solid var(--border); border-radius:14px; box-shadow:none; overflow:hidden; }
 .mo-controls { padding:16px; }
-.mo-filters { display:flex; flex-wrap:wrap; gap:8px; align-items:flex-end; }
+.mo-filters { display:grid; grid-template-columns:minmax(220px,1.4fr) repeat(2,minmax(145px,1fr)) repeat(2,minmax(140px,.85fr)) minmax(175px,1fr) auto auto; gap:10px; align-items:end; }
 .mo-filter-field { display:grid; gap:4px; min-width:0; }
-.mo-filter-field label { font-size:12px; font-weight:500; }
+.mo-filter-field label { font-size:12px; line-height:16px; font-weight:500; color:var(--lx-paint-secondary, #475569); }
+.mo-filter-field > .input { box-sizing:border-box; width:100%; min-width:0; height:36px; min-height:36px; padding:6px 10px; font-size:13px; line-height:20px; border-radius:8px; }
 /* SEARCH: Size the order search field */
 .mo-search { display:flex; gap:6px; align-items:center; width:320px; max-width:100%; border:1px solid var(--border); border-radius:8px; padding:0 9px; color:var(--muted); }
-.mo-search .input { min-width:0; width:100%; height:34px; min-height:34px; border:0; background:transparent; padding:6px 0; font-size:12px; box-shadow:none; }
+.mo-search .input { min-width:0; width:100%; height:34px; min-height:34px; border:0; background:transparent; padding:6px 0; font-size:13px; box-shadow:none; }
 /* The wrapper owns focus; suppress the nested shared .input:focus ring. */
 .mo-search .input:focus, .mo-search .input:focus-visible { outline:none; border:0; box-shadow:none; }
 .mo-search { background:var(--lx-paint-surface, #fff); }
 .mo-search:hover { border-color:var(--lx-paint-muted-text, #94a3b8); }
 .mo-search:focus-within { border-color:var(--border); outline:2px solid var(--lx-primary); outline-offset:1px; }
 .mo-search button { background:none; border:0; color:var(--muted); min-width:28px; min-height:32px; font-size:18px; }
-.mo :is(.mo-payment, .mo-status-select) { width:176px; min-height:36px; padding:6px 10px; font-size:12px; border-radius:8px; }
-@media(min-width:1024px) {
-  .mo-filter-search { width:clamp(200px, calc(100% - 368px), 320px); }
-  .mo-filter-search .mo-search { width:100%; }
-}
+.mo :is(.mo-payment, .mo-status-select) { width:100%; min-width:0; height:36px; min-height:36px; padding:6px 10px; font-size:13px; border-radius:8px; }
+.mo-filter-search { width:auto; }
+.mo-filter-search .mo-search { width:100%; height:36px; box-sizing:border-box; }
+.mo-native-search, .mo-clear { align-self:end; min-height:36px; display:inline-flex; align-items:center; justify-content:center; white-space:nowrap; }
+@media(max-width:1279px) { .mo-filters { grid-template-columns:repeat(4,minmax(0,1fr)); } .mo-filter-search { grid-column:span 2; } }
 @media(max-width:767px) {
+  .mo-filters { grid-template-columns:minmax(0,1fr); }
+  .mo-filter-search { grid-column:auto; }
   .mo-filter-field, .mo :is(.mo-payment, .mo-status-select) { width:100%; }
+  .mo-native-search, .mo-clear { width:100%; }
 }
 .mo .mo-payment:disabled { color:var(--lx-paint-muted-text, #64748b); background:var(--lx-paint-subtle, #f8fafc); opacity:1; cursor:not-allowed; }
 .mo-clear { font-size:12px; padding:6px; text-decoration:none; }
@@ -43,6 +47,7 @@ body.app.manage-orders-page .page-header p { font-size:13px; line-height:20px; }
 .mo-ref-col { width:17%; }.mo-customer-col { width:15%; }.mo-contact-col,.mo-date-col,.mo-payment-col { width:14%; }.mo-laundry-col { width:19%; }.mo-action-col { width:7%; }
 .mo-reference { font-size:12px; font-weight:500; }
 .mo-contact,.mo-time { color:var(--muted); }
+.mo-contact { text-align:left; font-variant-numeric:tabular-nums; }
 .mo-time { display:block; font-size:11px; line-height:16px; }
 
 .mo-table th:last-child,.mo-table td:last-child { text-align:right; padding-left:4px; }

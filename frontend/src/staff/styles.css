@@ -5,6 +5,8 @@
 /* Layout and containers. Arrange the main regions and control the space between them. */
 .lx-react.lx-staff .staff-panel { border:1px solid var(--lx-border); border-radius:14px; background:var(--lx-paint-surface, #fff); min-width:0; overflow:hidden; }
 .lx-react.lx-staff .staff-controls { display:grid; gap:16px; padding:16px; }
+.lx-react.lx-staff .staff-filter-banner-host:empty { display:none; }
+.lx-react.lx-staff .staff-filter-banner-host .active-filter-banner { margin:0; }
 .lx-react.lx-staff .staff-controls > [data-slot=tabs] { min-width:0; width:100%; }
 .lx-react.lx-staff .staff-tabs { width:100%; height:auto; min-width:0; display:flex; flex-wrap:wrap; justify-content:flex-start; overflow:visible; padding:0; gap:6px; background:transparent; border-radius:0; }
 .lx-react.lx-staff .staff-tabs [data-slot=tabs-trigger] { flex:0 0 auto; height:36px; min-height:36px; gap:8px; padding:7px 10px; font-size:12px; line-height:20px; box-shadow:none; border:1px solid transparent; border-radius:8px; color:var(--lx-paint-secondary, #475569); white-space:nowrap; }

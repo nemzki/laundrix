@@ -4,6 +4,7 @@ DEFAULT-DENY: every route in this blueprint is Admin-only unless its view is exp
 `@staff_allowed`. (Recording a payment against an order lives in the orders blueprint, which already
 permits Staff and Admin.) Stage 3 exposes JSON/redirect actions; the admin pages arrive in Stage 6."""
 from datetime import date
+from sqlalchemy import or_
 
 from flask import (
     Response, abort, current_app, flash, jsonify, redirect, render_template, request, url_for,
@@ -11,6 +12,7 @@ from flask import (
 from flask_login import current_user
 
 from app.core.timeutil import local_day_bounds_utc, period_bounds_utc
+from app.core.dashboard_filter import dashboard_filter_context
 from app.extensions import db
 from app.models import Order, Payment, PaymentKind, PaymentMethod, PaymentSettings, Role, User
 from app.payments import bp, forms, services, uploads
@@ -67,28 +69,52 @@ def records():
     method = request.args.get("method", "")
     staff_id = request.args.get("staff", type=int)
     kind = request.args.get("kind", "")
+    methods = db.session.scalars(db.select(PaymentMethod).order_by(PaymentMethod.sort_order)).all()
+    staff = db.session.scalars(
+        db.select(User).where(User.role.in_([Role.ADMIN, Role.STAFF])).order_by(User.email)
+    ).all()
+    if method not in {item.code for item in methods}:
+        method = ""
+    if staff_id not in {user.id for user in staff}:
+        staff_id = None
+    if kind not in PaymentKind.ALL:
+        kind = ""
     d_from, d_to = _parse_day(request.args.get("from")), _parse_day(request.args.get("to"))
+    dashboard_filter = dashboard_filter_context(request.args)
     page = max(request.args.get("page", 1, type=int), 1)
 
+    term = request.args.get("q", "").strip()[:150]
     q = db.select(Payment).join(Order, Order.id == Payment.order_id)
+    if term:
+        pattern = f"%{term}%"
+        q = q.where(or_(Order.reference.ilike(pattern), Order.customer_name.ilike(pattern),
+                        Order.customer_contact.ilike(pattern), Payment.method_label.ilike(pattern),
+                        Payment.reference.ilike(pattern), Payment.notes.ilike(pattern)))
     if method:
         q = q.where(Payment.method_code == method)
     if staff_id:
         q = q.where(Payment.recorded_by_id == staff_id)
     if kind in PaymentKind.ALL:
         q = q.where(Payment.kind == kind)
-    if d_from:
-        q = q.where(Payment.paid_at >= local_day_bounds_utc(d_from)[0])
-    if d_to:
-        q = q.where(Payment.paid_at < local_day_bounds_utc(d_to)[1])
+    local_from = local_day_bounds_utc(d_from)[0] if d_from else None
+    local_to = local_day_bounds_utc(d_to)[1] if d_to else None
+    base_from = local_day_bounds_utc(dashboard_filter["start"])[0] if dashboard_filter else None
+    base_to = local_day_bounds_utc(dashboard_filter["end"])[1] if dashboard_filter else None
+    effective_from = max(v for v in (local_from, base_from) if v is not None) if local_from or base_from else None
+    effective_to = min(v for v in (local_to, base_to) if v is not None) if local_to or base_to else None
+    if effective_from:
+        q = q.where(Payment.paid_at >= effective_from)
+    if effective_to:
+        q = q.where(Payment.paid_at < effective_to)
     pagination = db.paginate(q.order_by(Payment.paid_at.desc(), Payment.id.desc()),
                              page=page, per_page=PAGE_SIZE, error_out=False)
     return render_template(
         "payments/records.html", pagination=pagination, payments=pagination.items,
-        methods=db.session.scalars(db.select(PaymentMethod).order_by(PaymentMethod.sort_order)).all(),
-        staff=db.session.scalars(db.select(User).where(User.role.in_([Role.ADMIN, Role.STAFF])).order_by(User.email)).all(),
+        methods=methods, staff=staff,
         f={"method": method, "staff": staff_id, "kind": kind,
-           "from": d_from.isoformat() if d_from else "", "to": d_to.isoformat() if d_to else ""},
+           "from": d_from.isoformat() if d_from else (dashboard_filter["start"].isoformat() if dashboard_filter else ""),
+           "to": d_to.isoformat() if d_to else (dashboard_filter["end"].isoformat() if dashboard_filter else ""), "q": term},
+        dashboard_filter=dashboard_filter,
     )
 
 
@@ -101,12 +127,38 @@ def outstanding():
         status = "outstanding"
     if status == "paid" and current_user.role != Role.ADMIN:
         abort(403)
+    sort = request.args.get("sort", "highest")
+    if sort not in ("highest", "lowest", "oldest", "newest"):
+        sort = "highest"
     page = max(request.args.get("page", 1, type=int), 1)
-    pagination = db.paginate(services.orders_by_payment_status(status), page=page,
+    d_from, d_to = _parse_day(request.args.get("from")), _parse_day(request.args.get("to"))
+    dashboard_filter = dashboard_filter_context(request.args)
+    query = services.orders_by_payment_status(status)
+    term = request.args.get("q", "").strip()[:150]
+    if term:
+        pattern = f"%{term}%"
+        query = query.where(or_(Order.reference.ilike(pattern), Order.customer_name.ilike(pattern), Order.customer_contact.ilike(pattern)))
+    local_from = local_day_bounds_utc(d_from)[0] if d_from else None
+    local_to = local_day_bounds_utc(d_to)[1] if d_to else None
+    base_from = local_day_bounds_utc(dashboard_filter["start"])[0] if dashboard_filter else None
+    base_to = local_day_bounds_utc(dashboard_filter["end"])[1] if dashboard_filter else None
+    effective_from = max(v for v in (local_from, base_from) if v is not None) if local_from or base_from else None
+    effective_to = min(v for v in (local_to, base_to) if v is not None) if local_to or base_to else None
+    if effective_from:
+        query = query.where(Order.created_at >= effective_from)
+    if effective_to:
+        query = query.where(Order.created_at < effective_to)
+    pagination = db.paginate(query, page=page,
                              per_page=PAGE_SIZE, error_out=False)
-    count, balance = services.outstanding_summary()
+    if dashboard_filter:
+        count, balance = services.outstanding_summary(effective_from, effective_to)
+    else:
+        count, balance = services.outstanding_summary()
     return render_template("payments/outstanding.html", pagination=pagination, orders=pagination.items,
-                           status=status, owing_count=count, owing_total=balance)
+                           status=status, owing_count=count, owing_total=balance,
+                           from_date=d_from.isoformat() if d_from else (dashboard_filter["start"].isoformat() if dashboard_filter else ""), to_date=d_to.isoformat() if d_to else (dashboard_filter["end"].isoformat() if dashboard_filter else ""),
+                           sort=sort,
+                           dashboard_filter=dashboard_filter)
 
 
 @bp.get("/summary")

@@ -63,7 +63,8 @@
     return {response:response,data:data};
   }
   function queryURL() {
-    var url=new URL(root.dataset.indexUrl,location.origin);
+    var url=new URL(location.href);
+    ["page","q","filter","sort"].forEach(function(name){url.searchParams.delete(name);});
     if(search.value.trim()) url.searchParams.set("q",search.value.trim());
     if(filter.value!=="all") url.searchParams.set("filter",filter.value);
     if(sort?.value==="za") url.searchParams.set("sort","za");
@@ -94,7 +95,8 @@
       if(!push || document.activeElement!==search) search.value=url.searchParams.get("q") || "";
       filter.value=doc.querySelector("#customer-filter").value;
       if(sort) sort.value=doc.querySelector("[name=sort]").value;
-      else root.querySelector("[data-customer-page]").hidden=!search.value.trim() && filter.value==="all";
+      var hasManualFilters=!!search.value.trim() || filter.value!=="all" || (sort && sort.value!=="az");
+      root.querySelectorAll("[data-customer-page]").forEach(function(link){link.hidden=!hasManualFilters && url.searchParams.get("dashboard_filter")!=="1";});
       root.dataset.state="ready";root.querySelector("[data-customer-announcement]").textContent=results.dataset.total+" matching customers loaded.";
       if(push) history.pushState(null,"",url);else if(clamped) history.replaceState(null,"",url);
       return true;
@@ -185,7 +187,7 @@
   }
   root.addEventListener("click",function(event){
     if(event.target.closest("[data-customer-retry]")){loadDirectory(lastURL,lastURL.href!==location.href);return;}
-    var pageLink=event.target.closest(".cm-pagination a, .dashboard-records-footer .pagination a, [data-customer-page]");
+    var pageLink=event.target.closest(".cm-pagination a, .dashboard-records-footer .pagination a, [data-customer-page], [data-remove-table-filter], .dashboard-kpi-filter-clear");
     if(pageLink && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.button===0){event.preventDefault();loadDirectory(new URL(pageLink.href),true);return;}
     var action=event.target.closest("[data-view-customer], [data-edit-customer]");
     if(!action) return;

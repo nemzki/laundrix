@@ -209,6 +209,8 @@ def test_outstanding_balances_for_staff_and_admin(staff_client, admin_client, pa
     assert staff_client.get("/payments/outstanding?status=paid").status_code == 403
     assert paid.reference in page(admin_client, "/payments/outstanding?status=paid")
     assert page(staff_client, "/payments/outstanding?status=bogus") and staff_client.get("/payments/outstanding?page=99").status_code == 200
+    invalid_sort = page(staff_client, "/payments/outstanding?sort=bogus")
+    assert "Sort:" not in invalid_sort and 'class="active-filter-banner"' not in invalid_sort
 
 
 def test_legacy_orders_never_count_as_owing(staff_client, pay):
@@ -230,6 +232,8 @@ def test_admin_payment_records_with_filters(admin_client, staff_client, staff, p
     assert "No payments found" in page(admin_client, "/payments/?from=2100-01-01")
     assert paid.reference in page(admin_client, "/payments/?from=not-a-date")          # bad dates are ignored
     assert paid.reference in page(admin_client, f"/payments/?staff={staff.id}")
+    ignored_filters = page(admin_client, "/payments/?kind=bogus&method=bogus&staff=999999")
+    assert paid.reference in ignored_filters and 'class="active-filter-banner"' not in ignored_filters
     assert staff_client.get("/payments/").status_code == 403
 
 

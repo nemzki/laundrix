@@ -4,12 +4,25 @@
 {% from "payments/_finance_nav.html" import finance_nav %}
 {% from "orders/_customer_icons.html" import customer_icon %}
 {% from "payments/_icons.html" import payment_icon %}
+{% from "dashboard/_kpi_filter_banner.html" import kpi_filter_banner %}
+{% from "core/_active_filter_banner.html" import active_filter_banner %}
+{% set outstanding_page_args = {'status': status, 'q': request.args.get('q') or none, 'sort': sort if sort != 'highest' else none, 'from': from_date or none, 'to': to_date or none, 'dashboard_filter': '1' if dashboard_filter else none, 'dashboard_days': request.args.get('dashboard_days'), 'dashboard_start': request.args.get('dashboard_start'), 'dashboard_end': request.args.get('dashboard_end'), 'dashboard_kpi': request.args.get('dashboard_kpi')} %}
+{% set outstanding_range_args = {'from': from_date, 'to': to_date, 'dashboard_filter': '1', 'dashboard_days': dashboard_filter.days, 'dashboard_start': dashboard_filter.start.isoformat(), 'dashboard_end': dashboard_filter.end.isoformat(), 'dashboard_kpi': dashboard_filter.kpi} if dashboard_filter else {} %}
+{% set clear_date_from = from_date if dashboard_filter and from_date != dashboard_filter.start.isoformat() else none %}{% set clear_date_to = to_date if dashboard_filter and to_date != dashboard_filter.end.isoformat() else none %}
+{% set clear_dashboard_url = url_for('payments.outstanding', status=status, q=request.args.get('q') or none, sort=request.args.get('sort') or none, **{'from': clear_date_from, 'to': clear_date_to}) %}
+{% set extra_filters = [] %}
+{% if request.args.get('q') %}{% set extra_filters = extra_filters + [dict(label='Search: ' ~ request.args.get('q'), url=url_for('payments.outstanding', **dict(outstanding_page_args, q=none, page=none)))] %}{% endif %}
+{% if status != 'outstanding' %}{% set extra_filters = extra_filters + [dict(label='Payment: ' ~ ('Unpaid Only' if status == 'unpaid' else 'Partially Paid Only' if status == 'partial' else 'Paid'), url=url_for('payments.outstanding', **dict(outstanding_page_args, status='outstanding', page=none)))] %}{% endif %}
+{% if sort != 'highest' %}{% set extra_filters = extra_filters + [dict(label='Sort: ' ~ ('Lowest Balance' if sort == 'lowest' else 'Oldest First' if sort == 'oldest' else 'Newest First'), url=url_for('payments.outstanding', **dict(outstanding_page_args, sort=none, page=none)))] %}{% endif %}
+{% if from_date and (not dashboard_filter or from_date != dashboard_filter.start.isoformat()) %}{% set extra_filters = extra_filters + [dict(label='Created From: ' ~ from_date, url=url_for('payments.outstanding', **dict(dict(outstanding_page_args, **{'from': none}), page=none)))] %}{% endif %}
+{% if to_date and (not dashboard_filter or to_date != dashboard_filter.end.isoformat()) %}{% set extra_filters = extra_filters + [dict(label='Created To: ' ~ to_date, url=url_for('payments.outstanding', **dict(dict(outstanding_page_args, **{'to': none}), page=none)))] %}{% endif %}
 {% block title %}Outstanding Balances &middot; Laundrix{% endblock %}
 {% block body_class %}{{ super() }} outstanding-page{% endblock %}
 {% block page_head %}
 <link rel="stylesheet" href="{{ url_for('orders.static', filename='css/orders.css') }}">
 <link rel="stylesheet" href="{{ url_for('orders.static', filename='css/payment_modal.css') }}">
-<link rel="stylesheet" href="{{ url_for('orders.static', filename='css/outstanding.css', v='paired-filters') }}">
+<link rel="stylesheet" href="{{ url_for('orders.static', filename='css/outstanding.css', v='aligned-filters-20261201') }}">
+{% if dashboard_filter %}<link rel="stylesheet" href="{{ url_for('core.static', filename='css/modules/dashboard-kpi-filter.css', v='kpi-banner-20261201-v2') }}">{% endif %}
 {% if current_user.role == 'admin' %}<link rel="stylesheet" href="{{ url_for('core.static', filename='css/modules/finance-nav.css') }}">{% endif %}
 <!-- Page behavior loaded after the HTML or referenced by the markup above. --><script src="{{ url_for('orders.static', filename='js/outstanding_loading.js') }}"></script>
 {% endblock %}
@@ -19,7 +32,7 @@
 {% block content %}
 {# NAVBAR: Only admins see the finance navigation -#}
 {% if current_user.role == 'admin' %}{{ finance_nav('outstanding') }}{% endif %}
-<!-- Group the content and controls for payment management in one section. --><section class="ob" data-outstanding data-state="loading" data-count-unpaid="{{ url_for('orders.index', payment='unpaid') }}" data-count-partial="{{ url_for('orders.index', payment='partial') }}">
+<!-- Group the content and controls for payment management in one section. --><section class="ob" data-outstanding data-state="loading" data-count-unpaid="{{ url_for('orders.index', payment='unpaid', **outstanding_range_args) }}" data-count-partial="{{ url_for('orders.index', payment='partial', **outstanding_range_args) }}">
   <div class="ob-stats" id="outstanding-summary" aria-label="Outstanding balance summary">
     <article class="card ob-stat"><span class="ob-stat-icon">{{ icon('wallet',18) }}</span><h2>Total Outstanding</h2><strong data-owing-total>{{ owing_total|peso }}</strong><p><span data-owing-count>{{ owing_count }}</span> orders</p></article>
     <article class="card ob-stat"><span class="ob-stat-icon">{{ payment_icon('circle-dollar-sign') }}</span><h2>Unpaid Orders</h2><strong data-unpaid-count aria-live="polite">&mdash;</strong><p>No payment received yet</p></article>
@@ -28,8 +41,9 @@
   <p class="ob-count-error" data-count-error hidden>Summary counts could not be loaded. <button class="btn btn-outline btn-sm" type="button" data-count-retry>Retry</button></p>
   <div class="card ob-panel">
     <!-- Fields and controls submitted together to the form action. --><form class="ob-filters" method="get" action="{{ url_for('payments.outstanding') }}">
+      {% if dashboard_filter %}<input type="hidden" name="dashboard_filter" value="1"><input type="hidden" name="dashboard_days" value="{{ dashboard_filter.days }}"><input type="hidden" name="dashboard_start" value="{{ dashboard_filter.start.isoformat() }}"><input type="hidden" name="dashboard_end" value="{{ dashboard_filter.end.isoformat() }}"><input type="hidden" name="dashboard_kpi" value="{{ dashboard_filter.kpi }}">{% endif %}
       <div class="ob-filter-left">
-        <div class="ob-search ob-client-control">{{ icon('search',16) }}<label class="tw:sr-only" for="ob-search">Search reference, customer, or contact</label><input class="input" id="ob-search" type="search" name="q" value="{{ request.args.get('q','') }}" placeholder="Search reference, customer, or contact" autocomplete="off"></div>
+        <div class="ob-search ob-client-control">{{ icon('search',16) }}<label class="tw:sr-only" for="ob-search">Search reference, customer, or contact</label><input class="input" id="ob-search" type="search" name="q" value="{{ request.args.get('q','') }}" maxlength="150" placeholder="Search reference, customer, or contact" autocomplete="off"></div>
         <div class="ob-filter-pair">
         {% if status == 'paid' %}<input type="hidden" name="status" value="paid"><span class="ob-paid-label">Fully paid orders</span>{% else %}
         <div class="ob-select-wrap"><label class="tw:sr-only" for="ob-payment-filter">Payment filter</label>
@@ -39,15 +53,19 @@
         </div>{% endif %}
         <div class="ob-select-wrap ob-sort ob-client-control"><label class="tw:sr-only" for="ob-sort">Sort orders</label>
           <select class="input" id="ob-sort" name="sort" aria-label="Sort orders">
-          {% for key, label in [('highest','Highest Balance'),('lowest','Lowest Balance'),('oldest','Oldest First'),('newest','Newest First')] %}<option value="{{ key }}"{% if request.args.get('sort','highest') == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+          {% for key, label in [('highest','Highest Balance'),('lowest','Lowest Balance'),('oldest','Oldest First'),('newest','Newest First')] %}<option value="{{ key }}"{% if sort == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
           </select>
         </div>
         </div>
+        <div class="ob-date-field"><label for="ob-from">Created From</label><input class="input" id="ob-from" type="date" name="from" value="{{ from_date }}"></div>
+        <div class="ob-date-field"><label for="ob-to">Created To</label><input class="input" id="ob-to" type="date" name="to" value="{{ to_date }}"></div>
         <button class="btn btn-outline ob-native-submit" type="submit">Apply Filters</button>
-        <a class="ob-clear" href="{{ url_for('payments.outstanding') }}" data-ob-link{% if status == 'outstanding' and not request.args.get('q') and request.args.get('sort','highest') == 'highest' %} hidden{% endif %}>Clear Filters</a>
+        <a class="ob-clear" href="{{ url_for('payments.outstanding') }}" data-ob-link{% if status == 'outstanding' and not request.args.get('q') and not from_date and not to_date and sort == 'highest' and not dashboard_filter %} hidden{% endif %}>Clear All Filters</a>
       </div>
     </form>
     <div data-ob-results data-total="{{ pagination.total }}" data-page="{{ pagination.page }}" data-pages="{{ pagination.pages }}" data-per-page="{{ pagination.per_page }}">
+      {{ kpi_filter_banner(dashboard_filter, 'Outstanding Balance', 'Showing outstanding balances for orders created within the selected reporting period.', clear_dashboard_url, extra_filters) }}
+      {% if not dashboard_filter %}{{ active_filter_banner(extra_filters, url_for('payments.outstanding')) }}{% endif %}
       <div class="ob-table-wrap" tabindex="0" role="region" aria-label="Orders with outstanding balances"><table class="ob-table">
         <caption class="tw:sr-only">Orders and their outstanding balances</caption>
         <thead><tr>{% for name in ['Order Reference','Customer','Date Created','Laundry Status','Total','Balance','Payment','Action'] %}<th scope="col"{% if name in ['Total','Balance'] %} class="num"{% endif %}>{{ name }}</th>{% endfor %}</tr></thead>
@@ -65,7 +83,7 @@
         </tr>{% else %}<tr><td colspan="8" class="ob-empty"><strong>{{ 'No fully paid orders.' if status == 'paid' else ('No orders owe a balance.' if status == 'outstanding' else 'No outstanding balances match this filter.') }}</strong><p>{{ 'Orders with a balance will appear here.' if status != 'paid' else 'Fully settled orders will appear here.' }}</p></td></tr>{% endfor %}
         </tbody>
       </table></div>
-      <!-- Supporting links or actions at the end of this part of the page. --><footer class="ob-footer"><span>Showing {{ (pagination.page-1)*pagination.per_page+1 if orders else 0 }}&ndash;{{ (pagination.page-1)*pagination.per_page+orders|length if orders else 0 }} of {{ pagination.total }} orders</span>{{ render_pagination(pagination,'payments.outstanding',status=status) }}</footer>
+      <!-- Supporting links or actions at the end of this part of the page. --><footer class="ob-footer"><span>Showing {{ (pagination.page-1)*pagination.per_page+1 if orders else 0 }}&ndash;{{ (pagination.page-1)*pagination.per_page+orders|length if orders else 0 }} of {{ pagination.total }} orders</span>{{ render_pagination(pagination, 'payments.outstanding', **outstanding_page_args) }}</footer>
     </div>
   </div>
   <p class="tw:sr-only" data-ob-announcement role="status"></p>
@@ -74,5 +92,5 @@
 {% endblock %}
 {% block page_scripts %}
 <script src="{{ url_for('orders.static', filename='js/payment_modal.js') }}" defer></script>
-<script src="{{ url_for('orders.static', filename='js/outstanding.js') }}" defer></script>
+<script src="{{ url_for('orders.static', filename='js/outstanding.js', v='kpi-card-context-20261201-v2') }}" defer></script>
 {% endblock %}

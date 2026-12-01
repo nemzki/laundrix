@@ -1,0 +1,14 @@
+{% macro kpi_filter_banner(context, title, description, clear_url, filters=[]) -%}
+  {% if context %}
+  <aside class="dashboard-kpi-filter active-filter-banner" aria-label="Dashboard filter applied">
+    <div class="dashboard-kpi-filter-heading">
+      <strong class="dashboard-kpi-filter-title">Dashboard Filter Applied</strong>
+      <span class="dashboard-kpi-filter-chip">{{ context.label }}</span>
+      <span class="dashboard-kpi-filter-chip">{{ context.kpi or title }}</span>
+    </div>
+    <p>{{ description }}</p>
+    {% if filters %}<div class="dashboard-kpi-filter-additional"><strong>Additional Filters:</strong>{% for filter in filters %}<a class="dashboard-kpi-filter-chip dashboard-kpi-filter-removable" href="{{ filter.url }}" data-remove-table-filter aria-label="Remove {{ filter.label }} filter">{{ filter.label }} <span aria-hidden="true">&times;</span></a>{% endfor %}</div>{% endif %}
+    <a class="dashboard-kpi-filter-clear" href="{{ clear_url }}">Clear Dashboard Filter</a>
+  </aside>
+  {% endif %}
+{%- endmacro %}

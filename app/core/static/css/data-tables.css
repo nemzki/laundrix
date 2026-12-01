@@ -1,36 +1,172 @@
-/* Shared presentation for real data tables across the Laundrix app. */
-body.app table.lx-data-table th:not(.lx-data-cell--numeric),
-body.app table.lx-data-table td:not(.lx-data-cell--numeric) {
+/* Shared table rules. Module styles can still set their own column proportions. */
+body.app {
+  --lx-table-text: var(--lx-text, #1f2937);
+  --lx-table-muted: var(--lx-muted, #64748b);
+  --lx-table-border: var(--lx-paint-muted, #edf1f7);
+  --lx-table-hover: var(--lx-paint-surface, #f8fafc);
+  --lx-table-row-min-height: 48px;
+  --lx-table-cell-y: 12px;
+  --lx-table-cell-x: 14px;
+}
+
+body.app .active-filter-banner {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin: 0 16px 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--lx-paint-blue-border, #bfdbfe);
+  border-radius: 10px;
+  background: var(--lx-paint-blue-bg, #eff6ff);
+  color: var(--lx-paint-text, #142b4c);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+body.app .active-filter-banner-content,
+body.app .active-filter-banner-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+body.app .active-filter-banner-content { flex: 1 1 auto; }
+body.app .active-filter-banner[hidden] { display: none !important; }
+
+body.app .active-filter-banner-title { font-weight: 600; }
+
+body.app .active-filter-banner-chip,
+body.app .active-filter-banner-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 1px 8px;
+  border: 1px solid var(--lx-paint-blue-border, #bfdbfe);
+  border-radius: 999px;
+  background: var(--lx-paint-surface, #fff);
+  color: inherit;
+  font-weight: 500;
+  text-decoration: none;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+body.app .active-filter-banner-chip:is(button, a),
+body.app .active-filter-banner-clear:is(button, a) {
+  cursor: pointer;
+  font: inherit;
   text-align: left;
 }
 
-body.app table.lx-data-table :is(th, td).lx-data-cell--numeric {
-  text-align: right !important;
+body.app .active-filter-banner-chip:hover { border-color: var(--lx-primary, #2563eb); }
+body.app .active-filter-banner-clear {
+  flex: 0 0 auto;
+  max-width: 100%;
+  border-color: transparent;
+  background: transparent;
+  color: var(--lx-paint-blue-ink, #1d4ed8);
+  font-weight: 600;
+}
+body.app .active-filter-banner-clear:hover { text-decoration: underline; }
+body.app .active-filter-banner :focus-visible { outline: 2px solid var(--lx-primary, #2563eb); outline-offset: 2px; }
+
+body.app :is(.table, .mo-table, .cm-table, .ob-table, .dashboard-table,
+  .audit-table, .payment-records-table, .payment-summary-table,
+  .ps-methods-table, .analytics-table, .staff-table, .catalog-table,
+  .order-detail__table) {
+  color: var(--lx-table-text);
+  font-size: 13px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+body.app :is(.table, .mo-table, .cm-table, .ob-table, .dashboard-table,
+  .audit-table, .payment-records-table, .payment-summary-table,
+  .ps-methods-table, .analytics-table, .staff-table, .catalog-table,
+  .order-detail__table) :is(th, td) {
+  padding: var(--lx-table-cell-y) var(--lx-table-cell-x);
+  vertical-align: middle;
+  border-bottom: 1px solid var(--lx-table-border);
+}
+
+body.app :is(.table, .mo-table, .cm-table, .ob-table, .dashboard-table,
+  .audit-table, .payment-records-table, .payment-summary-table,
+  .ps-methods-table, .analytics-table, .staff-table, .catalog-table,
+  .order-detail__table) thead th {
+  color: var(--lx-table-muted);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: .045em;
+  text-align: left;
+}
+
+body.app :is(.table, .mo-table, .cm-table, .ob-table, .dashboard-table,
+  .audit-table, .payment-records-table, .payment-summary-table,
+  .ps-methods-table, .analytics-table, .staff-table, .catalog-table,
+  .order-detail__table) tbody tr { min-height: var(--lx-table-row-min-height); }
+
+body.app :is(.table, .mo-table, .cm-table, .ob-table, .dashboard-table,
+  .audit-table, .payment-records-table, .payment-summary-table,
+  .ps-methods-table, .analytics-table, .staff-table, .catalog-table,
+  .order-detail__table) tbody tr:hover { background-color: var(--lx-table-hover); }
+
+body.app :is(.table-wrap, .mo-table-wrap, .ob-table-wrap, .cm-table-wrap,
+  .dashboard-recent-desktop, .audit-table-wrap) { max-width: 100%; overflow-x: auto; }
+
+body.app :is(.table, .mo-table, .cm-table, .ob-table, .dashboard-table,
+  .audit-table, .payment-records-table, .payment-summary-table,
+  .ps-methods-table, .analytics-table, .staff-table, .catalog-table,
+  .order-detail__table) :is(.num, .dashboard-currency, .payment-records-amount,
+  .payment-summary-amount, .catalog-price, [data-column="amount"],
+  [data-column="balance"], [data-column="quantity"]) {
+  text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  text-overflow: clip;
 }
 
-body.app table.lx-data-table td.lx-data-cell--numeric {
-  overflow: visible;
+body.app :is(.table, .mo-table, .cm-table, .ob-table, .dashboard-table,
+  .audit-table, .payment-records-table, .payment-summary-table,
+  .ps-methods-table, .analytics-table, .staff-table, .catalog-table,
+  .order-detail__table) :is(.table-action, .mo-action-col, .cm-action-col,
+  .action-cell, [data-column="actions"]) { text-align: center; white-space: nowrap; }
+
+body.app :is(.table-wrap, .mo-table-wrap, .ob-table-wrap, .cm-table-wrap,
+  .dashboard-recent-desktop, .audit-table-wrap):focus-visible {
+  outline: 2px solid var(--lx-primary, #2563eb);
+  outline-offset: 2px;
 }
 
-body.app table.lx-data-table td.lx-data-cell--truncate {
-  max-width: 32ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
+body.app table :is(.status, .pill, .badge, .dashboard-status, .lx-status) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 24px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
   white-space: nowrap;
 }
 
-body.app table.lx-data-table td.lx-data-cell--truncate :is(a, span, strong, small) {
-  max-width: 100%;
-  text-overflow: ellipsis;
-}
-
-body.app table.lx-data-table td.lx-data-cell--missing {
-  color: var(--lx-muted, #64748b);
+body.app table :is(.btn, button, a[role="button"]) {
+  min-height: 32px;
+  border-radius: 8px;
 }
 
 @media (max-width: 767px) {
-  body.app table.lx-data-table td.lx-data-cell--truncate { max-width: 24ch; }
+  body.app { --lx-table-cell-y: 10px; --lx-table-cell-x: 11px; }
+  body.app .active-filter-banner { align-items: flex-start; flex-direction: column; margin-inline: 12px; }
+  body.app :is(.table, .mo-table, .cm-table, .ob-table, .dashboard-table,
+    .audit-table, .payment-records-table, .payment-summary-table,
+    .ps-methods-table, .analytics-table, .staff-table, .catalog-table,
+    .order-detail__table) { min-width: max-content; }
 }

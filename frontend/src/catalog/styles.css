@@ -18,6 +18,13 @@
 .lx-react.lx-catalog .catalog-module-tabs [data-slot=tabs-trigger] { flex:0 0 auto; height:32px; min-height:32px; gap:6px; padding:6px 8px; border:1px solid transparent; border-radius:7px; background:transparent; color:var(--lx-paint-secondary, #475569); font-size:12px; line-height:18px; font-weight:500; box-shadow:none; }
 .lx-react.lx-catalog .catalog-module-tabs [data-slot=tabs-trigger]:hover { background:var(--lx-paint-subtle, #f8fafc); }
 .lx-react.lx-catalog .catalog-module-tabs [data-slot=tabs-trigger][data-state=active] { background:var(--lx-paint-muted, #f1f5f9); color:var(--lx-paint-blue-ink, #1e3a8a); border-color:var(--lx-paint-border, #e2e8f0); box-shadow:none; }
+.lx-react.lx-catalog .catalog-availability-cell { text-align:center; }
+.lx-react.lx-catalog .catalog-availability { display:inline-flex; align-items:center; justify-content:center; gap:7px; }
+.lx-react.lx-catalog .catalog-availability-switch { display:inline-flex; flex:0 0 34px; width:34px; height:18px; min-width:34px; padding:0; border-radius:9999px !important; border:1px solid var(--lx-paint-border, #cbd5e1); background:var(--lx-paint-muted, #e2e8f0); overflow:hidden; }
+.lx-react.lx-catalog .catalog-availability-switch[data-state=checked] { border-color:var(--lx-paint-green-border, #86efac); background:var(--lx-paint-green-ink, #15803d); }
+.lx-react.lx-catalog .catalog-availability-label { min-width:54px; color:var(--lx-paint-secondary, #475569); font-size:12px; line-height:18px; text-align:left; }
+.lx-react.lx-catalog .catalog-availability-label[data-available=true] { color:var(--lx-paint-green-ink, #166534); }
+.lx-react.lx-catalog .catalog-availability-switch:focus-visible { outline:2px solid var(--lx-primary, #2563eb); outline-offset:2px; }
 .lx-react.lx-catalog .catalog-module-tabs [data-slot=tabs-trigger][data-state]:focus-visible { outline:none; border-color:var(--lx-paint-blue, #3b82f6); box-shadow:inset 0 0 0 1px var(--lx-paint-blue, #3b82f6); }
 .lx-react.lx-catalog .catalog-module-tabs span { margin:0; padding:0 4px; border-radius:5px; background:var(--lx-paint-muted, #f1f5f9); color:var(--lx-paint-secondary, #475569); font-size:11px; line-height:16px; font-variant-numeric:tabular-nums; }
 .lx-react.lx-catalog .catalog-controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:16px; }

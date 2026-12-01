@@ -56,9 +56,43 @@
   }
 
   function recordUrl(metric, filters) {
-    var params = new URLSearchParams(filters);
-    Object.entries(period).forEach(function (entry) { params.set("dashboard_" + entry[0], entry[1]); });
-    return root.dataset.recordsUrl + "/" + metric + "?" + params.toString();
+    filters = filters || {};
+    var dateFrom = filters.start || period.start;
+    var dateTo = filters.end || period.end;
+    var payments = metric === "revenue";
+    var url = new URL(payments ? root.dataset.paymentsUrl : root.dataset.ordersUrl, location.origin);
+    if (payments) {
+      if (dateFrom && (filters.start || period.days !== "overall")) url.searchParams.set("from", dateFrom);
+      if (dateTo && (filters.end || period.days !== "overall")) url.searchParams.set("to", dateTo);
+    } else {
+      if (metric !== "waiting" && dateFrom && (filters.start || period.days !== "overall")) url.searchParams.set("from", dateFrom);
+      if (metric !== "waiting" && dateTo && (filters.end || period.days !== "overall")) url.searchParams.set("to", dateTo);
+      if (filters.status) url.searchParams.set("status", filters.status);
+      if (filters.service) url.searchParams.set("service", filters.service);
+      if (filters.created_scope) url.searchParams.set("created_scope", filters.created_scope);
+      if (metric === "waiting") { url.searchParams.set("status", "ready"); url.searchParams.set("waiting_pickup", "1"); }
+    }
+    if (metric !== "waiting" && dateFrom && dateTo &&
+        url.searchParams.has("from") && url.searchParams.has("to")) {
+      var source = payments ? "revenue_collected" :
+        filters.service ? "orders_by_service" : filters.status ? "orders_by_status" : "orders_created";
+      url.searchParams.set("dashboard_filter", "1");
+      url.searchParams.set("dashboard_days", filters.days || period.days);
+      url.searchParams.set("dashboard_start", dateFrom);
+      url.searchParams.set("dashboard_end", dateTo);
+      url.searchParams.set("dashboard_kpi", source);
+    }
+    return url.href;
+  }
+
+  function kpiUrl(metric, selectedPeriod) {
+    var url = new URL(recordUrl(metric, selectedPeriod), location.origin);
+    url.searchParams.set("dashboard_filter", "1");
+    url.searchParams.set("dashboard_days", selectedPeriod.days);
+    url.searchParams.set("dashboard_start", selectedPeriod.start);
+    url.searchParams.set("dashboard_end", selectedPeriod.end);
+    url.searchParams.set("dashboard_kpi", metric === "orders" ? "orders_created" : "revenue_collected");
+    return url.href;
   }
 
   function refreshKpis(charts, waitingSummary) {
@@ -78,8 +112,8 @@
     }
     root.querySelectorAll("[data-analytics-kpi]").forEach(function (card) {
       var metric = card.dataset.analyticsKpi;
-      if (metric === "orders") { card.href = recordUrl("orders", period); }
-      else if (metric === "revenue") { card.href = recordUrl("revenue", period); }
+      if (metric === "orders") { card.href = kpiUrl("orders", period); }
+      else if (metric === "revenue") { card.href = kpiUrl("revenue", period); }
       else if (metric === "waiting") { card.href = recordUrl("waiting", period); }
     });
   }

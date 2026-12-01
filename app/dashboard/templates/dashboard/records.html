@@ -1,5 +1,13 @@
 {% extends 'core/app_shell.html' %}
 {% from 'dashboard/_record_controls.html' import hidden_args, record_search, record_select, record_reset, record_footer, back_to_dashboard %}
+{% from 'core/_active_filter_banner.html' import active_filter_banner %}
+{% set active_filters = namespace(chips=[]) %}
+{% if args.q %}{% set active_filters.chips = active_filters.chips + [dict(label='Search: ' ~ args.q, url=url_for('dashboard.records', **dict(args, q=none, page=none)))] %}{% endif %}
+{% for name, label, options in filters %}
+  {% if selected.get(name) %}{% set active_filters.chips = active_filters.chips + [dict(label=label ~ ': ' ~ dict(options).get(selected[name], selected[name]), url=url_for('dashboard.records', **dict(args, **{name: none, 'page': none})))] %}{% endif %}
+{% endfor %}
+{% set default_sort = 'oldest' if waiting_by_id is not none else 'newest' %}
+{% if args.sort != default_sort %}{% set active_filters.chips = active_filters.chips + [dict(label='Sort: ' ~ dict(sort_options).get(args.sort, args.sort), url=url_for('dashboard.records', **dict(args, sort=none, page=none)))] %}{% endif %}
 {% block title %}{{ title }} · Laundrix{% endblock %}
 {% block body_class %}{{ super() }} admin-workspace{% endblock %}
 {% block page_head %}
@@ -15,6 +23,7 @@
 {% block page_actions %}{{ back_to_dashboard(dash_url) }}{% endblock %}
 {% block content %}
 <section class="card dashboard-records" aria-label="{{ title }} records">
+  {{ active_filter_banner(active_filters.chips, url_for('dashboard.records', **dict(base_args, per_page=args.per_page)), clear_label='Clear Additional Filters', context_label=context) }}
   <form class="dashboard-records-filters" method="get" role="search" aria-label="Search these records" data-record-autosubmit>
     {{ hidden_args(dict(base_args, metric=none, per_page=args.per_page)) }}
     {{ record_search('dashboard-records-search', args.q, 'Search order, customer, method or reference' if payment_view else 'Search order reference or customer') }}

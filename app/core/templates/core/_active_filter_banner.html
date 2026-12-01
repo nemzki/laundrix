@@ -1,0 +1,16 @@
+{% macro active_filter_banner(filters, clear_url, clear_label='Clear All Filters', heading='Active Filters', context_label=none) -%}
+  {% if filters or context_label %}
+  <aside class="active-filter-banner" aria-label="Active filters">
+    <div class="active-filter-banner-content">
+      <strong class="active-filter-banner-title">{{ heading }}</strong>
+      {% if context_label %}<span class="active-filter-banner-chip">{{ context_label }}</span>{% endif %}
+      <div class="active-filter-banner-chips">
+        {% for filter in filters %}
+        <a class="active-filter-banner-chip" href="{{ filter.url }}" data-remove-table-filter aria-label="Remove {{ filter.label }} filter">{{ filter.label }} <span aria-hidden="true">&times;</span></a>
+        {% endfor %}
+      </div>
+    </div>
+    <a class="active-filter-banner-clear dashboard-kpi-filter-clear" href="{{ clear_url }}">{{ clear_label }}</a>
+  </aside>
+  {% endif %}
+{%- endmacro %}

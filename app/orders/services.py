@@ -11,7 +11,7 @@ from app.audit import services as audit
 from app.core.timeutil import local_date_code, local_today_bounds_utc
 from app.extensions import db
 from app.models import (
-    Customer, Order, OrderItem, OrderStatus, OrderStatusHistory, Role,
+    Customer, Order, OrderDisposal, OrderItem, OrderStatus, OrderStatusHistory, Role,
 )
 from app.models.staff_credential import utcnow
 from app.orders.pricing import GENERAL, build_quote
@@ -404,7 +404,8 @@ def confirm_received(order_id: int, user):
 PAGE_SIZE = 15
 
 
-def order_query(term=None, status=None, payment=None):
+def order_query(term=None, status=None, payment=None, receipt=None, created_from=None, created_to=None, service=None,
+                waiting_pickup=False):
     """Build the order list query: filter by search text, status and payment status, newest first."""
     # Reuse the original ledger-derived predicate before pagination. No client-side
     # filtering and no change to recording/reversal or payment-status rules.
@@ -420,6 +421,26 @@ def order_query(term=None, status=None, payment=None):
         q = q.where(or_(*cond))
     if status in OrderStatus.FLOW:
         q = q.where(Order.status == status)
+    elif status == "pending_queue":
+        q = q.where(Order.status.in_((OrderStatus.RECEIVED, OrderStatus.PENDING)))
+    if receipt == "awaiting":
+        q = q.where(Order.received_at.is_(None))
+    if created_from:
+        q = q.where(Order.created_at >= created_from)
+    if created_to:
+        q = q.where(Order.created_at < created_to)
+    if service:
+        matching_orders = db.select(OrderItem.order_id).where(
+            OrderItem.order_id == Order.id, OrderItem.name.ilike(f"%{_like_escape(service)}%", escape="\\")
+        ).exists()
+        q = q.where(matching_orders)
+    if waiting_pickup:
+        picked_up = db.select(OrderStatusHistory.id).where(
+            OrderStatusHistory.order_id == Order.id,
+            OrderStatusHistory.to_status.in_((OrderStatus.RELEASED, OrderStatus.COMPLETED)),
+        ).exists()
+        disposed = db.select(OrderDisposal.id).where(OrderDisposal.order_id == Order.id).exists()
+        q = q.where(Order.status == OrderStatus.READY, ~picked_up, ~disposed)
     return q.order_by(None).order_by(Order.created_at.desc(), Order.id.desc())
 
 

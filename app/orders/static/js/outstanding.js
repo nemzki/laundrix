@@ -98,7 +98,115 @@
     if (!["outstanding","unpaid","partial","paid"].includes(status)) status="outstanding";
     var sort=url.searchParams.get("sort") || "highest";
     if (!["highest","lowest","oldest","newest"].includes(sort)) sort="highest";
-    return { status:status, sort:sort, q:(url.searchParams.get("q") || "").trim(), page:Math.max(1,Number.parseInt(url.searchParams.get("page"),10) || 1) };
+    function validDate(value) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.slice(0,4)==="0000") return "";
+      var parsed=new Date(value+"T00:00:00Z");
+      return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0,10)===value ? value : "";
+    }
+    return { status:status, sort:sort, q:(url.searchParams.get("q") || "").trim().slice(0,150),
+      from:validDate(url.searchParams.get("from") || ""), to:validDate(url.searchParams.get("to") || ""),
+      page:Math.max(1,Number.parseInt(url.searchParams.get("page"),10) || 1) };
+  }
+  function syncFilterBanner(url) {
+    var state=stateAt(url), dashboardContext=Boolean(root.querySelector(".dashboard-kpi-filter"));
+    var dashboardStart=dashboardContext ? url.searchParams.get("dashboard_start") || "" : "";
+    var dashboardEnd=dashboardContext ? url.searchParams.get("dashboard_end") || "" : "";
+    var banner=root.querySelector(dashboardContext ? ".dashboard-kpi-filter" : ".active-filter-banner");
+    var filters=[];
+    function add(label,key,value) {
+      if(!value) return;
+      var target=new URL(url);
+      target.searchParams.delete(key);
+      target.searchParams.delete("page");
+      if(key==="status") target.searchParams.delete("status");
+      if(key==="sort") target.searchParams.delete("sort");
+      filters.push({label:label,url:target.href});
+    }
+    if(state.q) add("Search: "+state.q,"q",state.q);
+    if(state.status!=="outstanding") {
+      var labels={unpaid:"Unpaid",partial:"Partially Paid",paid:"Paid"};
+      add("Payment: "+labels[state.status],"status",state.status);
+    }
+    if(state.sort!=="highest") {
+      var sortLabels={lowest:"Lowest Balance",oldest:"Oldest First",newest:"Newest First"};
+      add("Sort: "+sortLabels[state.sort],"sort",state.sort);
+    }
+    if(state.from && state.from!==dashboardStart) add("Created From: "+state.from,"from",state.from);
+    if(state.to && state.to!==dashboardEnd) add("Created To: "+state.to,"to",state.to);
+    if(!dashboardContext) {
+      if(!filters.length) {
+        if(banner) banner.remove();
+        return;
+      }
+      if(!banner) {
+        banner=document.createElement("aside");
+        banner.className="active-filter-banner";
+        banner.setAttribute("aria-label","Active filters");
+        var results=root.querySelector("[data-ob-results]");
+        results.insertBefore(banner,results.querySelector(".ob-table-wrap"));
+      }
+      banner.replaceChildren();
+      var content=document.createElement("div");
+      content.className="active-filter-banner-content";
+      var title=document.createElement("strong");
+      title.className="active-filter-banner-title";
+      title.textContent="Active Filters";
+      var chips=document.createElement("div");
+      chips.className="active-filter-banner-chips";
+      content.append(title,chips);
+      filters.forEach(function(filter) {
+        var link=document.createElement("a");
+        link.className="active-filter-banner-chip";
+        link.href=filter.url;
+        link.dataset.removeTableFilter="";
+        link.setAttribute("aria-label","Remove "+filter.label+" filter");
+        link.appendChild(document.createTextNode(filter.label+" "));
+        var close=document.createElement("span");
+        close.setAttribute("aria-hidden","true");
+        close.textContent="\u00d7";
+        link.appendChild(close);
+        chips.appendChild(link);
+      });
+      var clear=document.createElement("a");
+      clear.className="active-filter-banner-clear dashboard-kpi-filter-clear";
+      clear.href=form.action;
+      clear.textContent="Clear All Filters";
+      banner.append(content,clear);
+      return;
+    }
+    if(!banner) return;
+    var group=banner.querySelector(".dashboard-kpi-filter-additional");
+    if(!filters.length) {
+      if(group) group.remove();
+      return;
+    }
+    if(!group) {
+      group=document.createElement("div");
+      group.className="dashboard-kpi-filter-additional";
+      var heading=document.createElement("strong");
+      heading.textContent="Additional Filters:";
+      group.appendChild(heading);
+      banner.insertBefore(group,banner.querySelector(".dashboard-kpi-filter-clear"));
+    }
+    group.querySelectorAll(".dashboard-kpi-filter-removable").forEach(function(link){link.remove();});
+    filters.forEach(function(filter) {
+      var link=document.createElement("a");
+      link.className="dashboard-kpi-filter-chip dashboard-kpi-filter-removable";
+      link.href=filter.url;
+      link.dataset.removeTableFilter="";
+      link.setAttribute("aria-label","Remove "+filter.label+" filter");
+      link.appendChild(document.createTextNode(filter.label+" "));
+      var close=document.createElement("span");
+      close.setAttribute("aria-hidden","true");
+      close.textContent="\u00d7";
+      link.appendChild(close);
+      group.appendChild(link);
+    });
+  }
+  function scopeAt(url) {
+    return (stateAt(url).status || "outstanding") + "|" +
+      ["q","from","to","dashboard_filter","dashboard_days","dashboard_start","dashboard_end","dashboard_kpi"]
+        .map(function(key){return url.searchParams.get(key) || "";}).join("|");
   }
   async function counts() {
     var version = ++countVersion;
@@ -180,8 +288,12 @@
     pageItem("Next",page+1,page>=pages,false); footer.appendChild(pager);
     var search=form.querySelector("[name=q]"); if (!push || document.activeElement!==search || search.value.trim()!==state.q) search.value=state.q;
     var payment=form.querySelector("[name=status]"); if(payment) payment.value=state.status;
-    form.querySelector("[name=sort]").value=state.sort; selects.forEach(function(control){control.sync();});
-    form.querySelector("[data-ob-link]").hidden=!state.q && state.status==="outstanding" && state.sort==="highest";
+    form.querySelector("[name=sort]").value=state.sort;
+    form.querySelector("[name=from]").value=state.from; form.querySelector("[name=to]").value=state.to;
+    ["dashboard_filter","dashboard_days","dashboard_start","dashboard_end","dashboard_kpi"].forEach(function(key){var field=form.querySelector('[name="'+key+'"]');if(field) field.value=url.searchParams.get(key)||"";});
+    selects.forEach(function(control){control.sync();});
+    syncFilterBanner(url);
+    form.querySelector("[data-ob-link]").hidden=!state.q && !state.from && !state.to && state.status==="outstanding" && state.sort==="highest" && !form.querySelector('[name="dashboard_filter"]');
     root.dataset.state="ready"; root.querySelector("[data-ob-announcement]").textContent=matching.length+" matching orders loaded.";
     var canonical=new URL(url); if(page===1) canonical.searchParams.delete("page"); else canonical.searchParams.set("page",page);
     lastURL=canonical;
@@ -198,8 +310,9 @@
     try {
       // Existing endpoint is paginated. Collect the ENTIRE authorized scope before
       // enabling frontend search/sort/pagination; never filter only visible rows.
-      var source=new URL(form.action); var nextScope=stateAt(url).status==="paid" ? "paid" : "outstanding";
+      var source=new URL(form.action); var nextScope=stateAt(url).status;
       source.searchParams.set("status",nextScope);
+      ["from","to","q","sort","dashboard_filter","dashboard_days","dashboard_start","dashboard_end","dashboard_kpi"].forEach(function(key){var value=url.searchParams.get(key);if(value) source.searchParams.set(key,value);});
       var first=await documentAt(source,current.signal), firstResults=first.querySelector("[data-ob-results]");
       if(!firstResults) throw new Error("Balances unavailable");
       var total=Number(firstResults.dataset.total), pages=Number(firstResults.dataset.pages), size=Number(firstResults.dataset.perPage);
@@ -218,7 +331,7 @@
         Array.from(data.querySelectorAll(".ob-rows tr[data-order-ref]")).forEach(function(row){collected.push(recordFrom(row));});
       });
       if(collected.length!==total || new Set(collected.map(function(r){return r.ref;})).size!==total) throw new Error("Incomplete balances; retry to refresh");
-      records=collected;perPage=size;scope=nextScope;
+      records=collected;perPage=size;scope=scopeAt(url);
       root.querySelector("[data-ob-results]").replaceWith(firstResults);
       ["[data-owing-total]","[data-owing-count]"].forEach(function(selector){root.querySelector(selector).textContent=first.querySelector(selector).textContent;});
       complete=true;disableControls(false);render(url,push);
@@ -232,21 +345,23 @@
     if(status!=="outstanding") url.searchParams.set("status",status);
     var query=form.querySelector("[name=q]").value.trim();if(query) url.searchParams.set("q",query);
     var sort=form.querySelector("[name=sort]").value;if(sort!=="highest") url.searchParams.set("sort",sort);
+    ["from","to"].forEach(function(key){var value=form.querySelector('[name="'+key+'"]').value;if(value) url.searchParams.set(key,value);});
+    ["dashboard_filter","dashboard_days","dashboard_start","dashboard_end","dashboard_kpi"].forEach(function(key){var field=form.querySelector('[name="'+key+'"]');if(field && field.value) url.searchParams.set(key,field.value);});
     return url;
   }
   function apply(url,push) {
     clearTimeout(debounce);
-    if(!complete || (stateAt(url).status==="paid" ? "paid" : "outstanding")!==scope) load(url,push);
+    if(!complete || scopeAt(url)!==scope) load(url,push);
     else render(url,push);
   }
   root.addEventListener("input",function(event){if(event.target.matches("#ob-search")){clearTimeout(debounce);debounce=setTimeout(function(){apply(filterURL(),true);},250);}});
-  root.addEventListener("change",function(event){if(event.target.matches(".ob-filters select")) apply(filterURL(),true);});
+  root.addEventListener("change",function(event){if(event.target.matches(".ob-filters select, .ob-filters input[type=date]")) apply(filterURL(),true);});
   /* Run this handler when the form is submitted. */
   root.addEventListener("submit",function(event){if(event.target.matches(".ob-filters")){event.preventDefault();apply(filterURL(),true);}});
   root.addEventListener("click",function(event){
     if(event.target.closest("[data-count-retry]")){counts();return;}
     if(event.target.closest("[data-ob-retry]")){load(lastURL,false);return;}
-    var link=event.target.closest(".pagination a, [data-ob-link]");
+    var link=event.target.closest(".pagination a, [data-ob-link], [data-remove-table-filter], .dashboard-kpi-filter-clear");
     if(link && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.button===0){event.preventDefault();apply(new URL(link.href),true);return;}
     var payment=event.target.closest("[data-ob-payment]");
     if(payment && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.button===0){

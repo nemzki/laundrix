@@ -2,11 +2,24 @@
 {% from "core/_icons.html" import icon %}
 {% from "core/_forms.html" import render_pagination %}
 {% from "payments/_finance_nav.html" import finance_nav %}
+{% from "dashboard/_kpi_filter_banner.html" import kpi_filter_banner %}
+{% from "core/_active_filter_banner.html" import active_filter_banner %}
+{% set dashboard_page_args = {'q': f.q or none, 'method': f.method or none, 'staff': f.staff or none, 'kind': f.kind or none, 'from': f['from'] or none, 'to': f['to'] or none, 'dashboard_filter': '1' if dashboard_filter else none, 'dashboard_days': request.args.get('dashboard_days'), 'dashboard_start': request.args.get('dashboard_start'), 'dashboard_end': request.args.get('dashboard_end'), 'dashboard_kpi': request.args.get('dashboard_kpi')} %}
+{% set clear_date_from = f['from'] if dashboard_filter and f['from'] != dashboard_filter.start.isoformat() else none %}{% set clear_date_to = f['to'] if dashboard_filter and f['to'] != dashboard_filter.end.isoformat() else none %}
+{% set clear_dashboard_url = url_for('payments.records', q=f.q or none, method=f.method or none, staff=f.staff or none, kind=f.kind or none, **{'from': clear_date_from, 'to': clear_date_to}) %}
+{% set extra_filters = [] %}
+{% if f.q %}{% set extra_filters = extra_filters + [dict(label='Search: ' ~ f.q, url=url_for('payments.records', **dict(dashboard_page_args, q=none, page=none)))] %}{% endif %}
+{% if f.method %}{% set method_name = namespace(value=f.method) %}{% for option in methods %}{% if option.code == f.method %}{% set method_name.value = option.label %}{% endif %}{% endfor %}{% set extra_filters = extra_filters + [dict(label='Method: ' ~ method_name.value, url=url_for('payments.records', **dict(dashboard_page_args, method=none, page=none)))] %}{% endif %}
+{% if f.kind %}{% set extra_filters = extra_filters + [dict(label='Type: ' ~ ('Payments Only' if f.kind == 'payment' else 'Reversals Only'), url=url_for('payments.records', **dict(dashboard_page_args, kind=none, page=none)))] %}{% endif %}
+{% if f.staff %}{% set staff_name = namespace(value=f.staff|string) %}{% for user in staff %}{% if user.id == f.staff %}{% set staff_name.value = user.full_name or user.email %}{% endif %}{% endfor %}{% set extra_filters = extra_filters + [dict(label='Recorded By: ' ~ staff_name.value, url=url_for('payments.records', **dict(dashboard_page_args, staff=none, page=none)))] %}{% endif %}
+{% if f['from'] and (not dashboard_filter or f['from'] != dashboard_filter.start.isoformat()) %}{% set extra_filters = extra_filters + [dict(label='Payment From: ' ~ f['from'], url=url_for('payments.records', **dict(dict(dashboard_page_args, **{'from': none}), page=none)))] %}{% endif %}
+{% if f['to'] and (not dashboard_filter or f['to'] != dashboard_filter.end.isoformat()) %}{% set extra_filters = extra_filters + [dict(label='Payment To: ' ~ f['to'], url=url_for('payments.records', **dict(dict(dashboard_page_args, **{'to': none}), page=none)))] %}{% endif %}
 {% block title %}Payment Records · Laundrix{% endblock %}
 {% block body_class %}{{ super() }} payment-records-page{% endblock %}
 {% block page_head %}
   <link rel="stylesheet" href="{{ url_for('orders.static', filename='css/orders.css') }}">
-  <link rel="stylesheet" href="{{ url_for('core.static', filename='css/modules/payment-records.css') }}">
+  <link rel="stylesheet" href="{{ url_for('core.static', filename='css/modules/payment-records.css', v='aligned-filters-20261201') }}">
+  {% if dashboard_filter %}<link rel="stylesheet" href="{{ url_for('core.static', filename='css/modules/dashboard-kpi-filter.css', v='kpi-banner-20261201-v2') }}">{% endif %}
   <link rel="stylesheet" href="{{ url_for('core.static', filename='css/modules/finance-nav.css') }}">
 {% endblock %}
 {% block page_title %}Payment Records{% endblock %}
@@ -15,6 +28,8 @@
 <!-- Group the content and controls for payment management in one section. --><section class="card payment-records-panel" aria-label="Payment Records">
 {{ finance_nav('records', inset=true) }}
 <!-- SEARCH: Filter recorded payments --><form class="payment-records-filters" method="get" aria-label="Filter Payment Records">
+  {% if dashboard_filter %}<input type="hidden" name="dashboard_filter" value="1"><input type="hidden" name="dashboard_days" value="{{ dashboard_filter.days }}"><input type="hidden" name="dashboard_start" value="{{ dashboard_filter.start.isoformat() }}"><input type="hidden" name="dashboard_end" value="{{ dashboard_filter.end.isoformat() }}"><input type="hidden" name="dashboard_kpi" value="{{ dashboard_filter.kpi }}">{% endif %}
+  <div class="field"><label for="records-search">Search</label><input id="records-search" class="input" type="search" name="q" value="{{ f.q }}" placeholder="Order, customer, contact, method, or reference"></div>
   <div class="field"><label for="records-method">Method</label>
   <select id="records-method" class="input" name="method"><option value="">All Methods</option>
     {% for m in methods %}<option value="{{ m.code }}" {% if f.method == m.code %}selected{% endif %}>{{ m.label }}</option>{% endfor %}</select></div>
@@ -28,8 +43,13 @@
   <div class="field"><label for="records-from">From</label><input id="records-from" class="input" type="date" name="from" value="{{ f['from'] }}"></div>
   <div class="field"><label for="records-to">To</label><input id="records-to" class="input" type="date" name="to" value="{{ f['to'] }}"></div>
   <div class="payment-records-filter-actions"><button class="btn btn-primary" type="submit">{{ icon('search', 16) }}<span>Filter</span></button>
-  <a class="btn btn-outline" href="{{ url_for('payments.records') }}">Clear</a></div>
+  <a class="btn btn-outline" href="{{ url_for('payments.records') }}">Clear All Filters</a></div>
 </form>
+{% if dashboard_filter %}
+{{ kpi_filter_banner(dashboard_filter, 'Revenue Collected', 'Showing payments and reversals recorded within the selected reporting period.', clear_dashboard_url, extra_filters) }}
+{% else %}
+{{ active_filter_banner(extra_filters, url_for('payments.records')) }}
+{% endif %}
 <div class="payment-records-results">
   {% if payments %}
   <div class="table-wrap" tabindex="0" role="region" aria-label="Payment transactions"><table class="table payment-records-table">
@@ -48,7 +68,7 @@
       </tr>
     {% endfor %}
     </tbody></table></div>
-  {{ render_pagination(pagination, 'payments.records', method=f.method, staff=f.staff, kind=f.kind, **{'from': f['from'], 'to': f['to']}) }}
+  {{ render_pagination(pagination, 'payments.records', **dashboard_page_args) }}
   {% else %}
     <div class="empty"><strong>No payments found</strong>Payments appear here once staff record them.</div>
   {% endif %}

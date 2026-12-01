@@ -7,6 +7,7 @@ Run: pytest tests/laundry/test_analytics_system.py -q
 import itertools
 from datetime import date, timedelta
 from decimal import Decimal
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 
@@ -281,7 +282,8 @@ def test_overall_period_and_dashboard_metrics_use_real_all_time_totals(app, admi
     assert metrics["pending"]["label"] == "Pending Processing"
     assert current.reference in admin_client.get(metrics["period_orders"]["href"]).get_data(as_text=True)
     new_customer_rows = admin_client.get(metrics["new_customers"]["href"]).get_data(as_text=True)
-    assert "New customers" in new_customer_rows and current.customer_name in new_customer_rows
+    assert "customers registered during Overall" in new_customer_rows
+    assert "Dashboard Filter Applied" in new_customer_rows and current.customer_name in new_customer_rows
 
 
 def test_dashboard_without_range_defaults_to_today(app, admin_client):
@@ -338,6 +340,14 @@ def test_unified_dashboard_period_and_record_queries_match(app, admin_client, st
         assert result.status_code == 200
         data = result.json
         metrics = {m["key"]: m for m in data["dashboard"]["metrics"]}
+        for key in ("period_orders", "revenue", "owing_total"):
+            query = parse_qs(urlparse(metrics[key]["href"]).query)
+            assert query.get("from") == [start]
+            assert query.get("to") == [today]
+            assert query.get("dashboard_filter") == ["1"]
+            assert query.get("dashboard_days") == [days]
+            assert query.get("dashboard_start") == [start]
+            assert query.get("dashboard_end") == [today]
         assert data["charts"]["summary"]["orders"] == count
         assert metrics["period_orders"]["value"] == str(count)
         assert metrics["new_customers"]["value"] == str(count)
@@ -357,13 +367,22 @@ def test_unified_dashboard_period_and_record_queries_match(app, admin_client, st
         assert f"<strong>{count}</strong> matching order" in orders
 
     ready_records = admin_client.get(metrics["ready"]["href"]).get_data(as_text=True)
-    assert "<strong>2</strong> matching orders" in ready_records
-    assert staff_client.get(metrics["ready"]["href"]).status_code == 403
+    assert current.reference in ready_records and old.reference in ready_records
+    assert "of <strong>2</strong> orders" in ready_records
+    assert staff_client.get(metrics["ready"]["href"]).status_code == 200
+    customer_query = parse_qs(urlparse(metrics["new_customers"]["href"]).query)
+    assert customer_query["scope"] == ["created"]
+    assert customer_query["dashboard_filter"] == ["1"]
+    customer_page = admin_client.get(metrics["new_customers"]["href"]).get_data(as_text=True)
+    assert 'card cm-panel' in customer_page and 'class="cm-table"' in customer_page
+    assert 'class="dashboard-kpi-filter active-filter-banner"' in customer_page and 'Clear Dashboard Filter' in customer_page
     payments = admin_client.get(metrics["revenue"]["href"]).get_data(as_text=True)
-    assert "<strong>2</strong> matching transactions" in payments
-    assert "\u20b180.00" in payments and "Reversal" in payments and old.reference in payments
+    assert current.reference in payments and old.reference in payments
+    assert 'payment-records-table' in payments and 'class="dashboard-kpi-filter active-filter-banner"' in payments
+    assert "\u20b1200.00" in payments and "-\u20b1120.00" in payments and "Reversal" in payments
     outstanding = admin_client.get(metrics["owing_total"]["href"]).get_data(as_text=True)
-    assert "Outstanding Balance" in outstanding
+    assert "Outstanding Balance" in outstanding and 'class="ob-table"' in outstanding
+    assert 'class="dashboard-kpi-filter active-filter-banner"' in outstanding and 'Clear Dashboard Filter' in outstanding
     service = admin_client.get("/dashboard/admin/records/service", query_string={**params, "service": "Wash"}).get_data(as_text=True)
     assert "<strong>1</strong> matching order" in service and current.reference in service
     assert admin_client.get("/dashboard/admin/data?days=custom").status_code == 400

@@ -1,24 +1,43 @@
 {% extends "core/app_shell.html" %}
 {% from "core/_icons.html" import icon %}
 {% from "orders/_customer_icons.html" import customer_icon %}
+{% from "dashboard/_kpi_filter_banner.html" import kpi_filter_banner %}
+{% from "core/_active_filter_banner.html" import active_filter_banner %}
 {% set is_admin = current_user.role == 'admin' %}
 {% set total_orders = counts.values()|sum %}
-{% set has_filters = term or status or payment %}
+{% set has_filters = term or status or payment or receipt or from_date or to_date or service or waiting_pickup or dashboard_filter %}
+{% set pagination_args = {'q': term or none, 'status': status or none, 'payment': payment or none, 'receipt': receipt or none, 'service': service or none, 'waiting_pickup': '1' if waiting_pickup else none, 'from': from_date or none, 'to': to_date or none, 'dashboard_filter': '1' if dashboard_filter else none, 'dashboard_days': request.args.get('dashboard_days'), 'dashboard_start': request.args.get('dashboard_start'), 'dashboard_end': request.args.get('dashboard_end'), 'dashboard_kpi': request.args.get('dashboard_kpi'), 'created_scope': 'period' if request.args.get('created_scope') == 'period' else none} %}
+{% set clear_date_from = from_date if dashboard_filter and from_date != dashboard_filter.start.isoformat() else none %}{% set clear_date_to = to_date if dashboard_filter and to_date != dashboard_filter.end.isoformat() else none %}
+{% set clear_dashboard_url = url_for('orders.index', q=term or none, status=status or none, payment=payment or none, receipt=receipt or none, service=service or none, waiting_pickup='1' if waiting_pickup else none, **{'from': clear_date_from, 'to': clear_date_to}) %}
+{% set extra_filters = [] %}
+{% if term %}{% set extra_filters = extra_filters + [dict(label='Search: ' ~ term, url=url_for('orders.index', **dict(pagination_args, q=none, page=none)))] %}{% endif %}
+{% if status %}{% set extra_filters = extra_filters + [dict(label='Laundry: ' ~ status|status_label, url=url_for('orders.index', **dict(pagination_args, status=none, page=none)))] %}{% endif %}
+{% if payment %}{% set extra_filters = extra_filters + [dict(label='Payment: ' ~ payment, url=url_for('orders.index', **dict(pagination_args, payment=none, page=none)))] %}{% endif %}
+{% if service %}{% set extra_filters = extra_filters + [dict(label='Service: ' ~ service, url=url_for('orders.index', **dict(pagination_args, service=none, page=none)))] %}{% endif %}
+{% if receipt %}{% set extra_filters = extra_filters + [dict(label='Receipt: Awaiting Confirmation', url=url_for('orders.index', **dict(pagination_args, receipt=none, page=none)))] %}{% endif %}
+{% if waiting_pickup %}{% set extra_filters = extra_filters + [dict(label='Pickup: Waiting', url=url_for('orders.index', **dict(pagination_args, waiting_pickup=none, page=none)))] %}{% endif %}
+{% if from_date and (not dashboard_filter or from_date != dashboard_filter.start.isoformat()) %}{% set extra_filters = extra_filters + [dict(label='Created From: ' ~ from_date, url=url_for('orders.index', **dict(dict(pagination_args, **{'from': none}), page=none)))] %}{% endif %}
+{% if to_date and (not dashboard_filter or to_date != dashboard_filter.end.isoformat()) %}{% set extra_filters = extra_filters + [dict(label='Created To: ' ~ to_date, url=url_for('orders.index', **dict(dict(pagination_args, **{'to': none}), page=none)))] %}{% endif %}
 {% block title %}Manage Orders &middot; Laundrix{% endblock %}
 {% block body_class %}{{ super() }} manage-orders-page{% if not is_admin %} manage-orders-staff{% endif %}{% endblock %}
 {% block page_head %}
 <!-- Page behavior loaded after the HTML or referenced by the markup above. --><script src="{{ url_for('orders.static', filename='js/orders_loading.js') }}"></script>
 <link rel="stylesheet" href="{{ url_for('orders.static', filename='css/orders.css') }}">
-<link rel="stylesheet" href="{{ url_for('orders.static', filename='css/manage_orders.css', v='status-dropdown') }}">
+<link rel="stylesheet" href="{{ url_for('orders.static', filename='css/manage_orders.css', v='aligned-filters-20261201') }}">
+{% if dashboard_filter %}<link rel="stylesheet" href="{{ url_for('core.static', filename='css/modules/dashboard-kpi-filter.css', v='kpi-banner-20261201-v2') }}">{% endif %}
 {% endblock %}
 {% block page_title %}Manage Orders{% endblock %}
-{% block page_subtitle %}Track every laundry order, check its status, and open order details.{% endblock %}
+{% block page_subtitle %}{% if dashboard_filter and request.args.get('created_scope') == 'period' %}Current status · orders created during selected period{% else %}Track every laundry order, check its status, and open order details.{% endif %}{% endblock %}
 {% block page_actions %}<a class="btn btn-primary" href="{{ url_for('orders.new_order') }}">{{ icon('plus', 16) }}<span>New Order</span></a>{% endblock %}
 {% block content %}
 <!-- TABLE: Order filters and server-rendered results --><section class="mo" data-manage-orders data-state="loading" data-index-url="{{ url_for('orders.index') }}" aria-label="Manage orders">
   <div class="card mo-panel">
     <div class="mo-controls">
       <!-- Fields and controls submitted together to the form action. --><form class="mo-filters" method="get" action="{{ url_for('orders.index') }}" role="search">
+        <input type="hidden" name="receipt" value="{{ receipt }}">
+        <input type="hidden" name="waiting_pickup" value="{{ '1' if waiting_pickup else '' }}">
+        {% if dashboard_filter and request.args.get('created_scope') == 'period' %}<input type="hidden" name="created_scope" value="period">{% endif %}
+        {% if dashboard_filter %}<input type="hidden" name="dashboard_filter" value="1"><input type="hidden" name="dashboard_days" value="{{ dashboard_filter.days }}"><input type="hidden" name="dashboard_start" value="{{ dashboard_filter.start.isoformat() }}"><input type="hidden" name="dashboard_end" value="{{ dashboard_filter.end.isoformat() }}"><input type="hidden" name="dashboard_kpi" value="{{ request.args.get('dashboard_kpi') }}">{% endif %}
         <div class="mo-filter-field mo-filter-search">
           <label for="orders-search">Search Orders</label>
           <div class="mo-search">{{ icon('search',16) }}<input class="input" id="orders-search" type="search" name="q" value="{{ term }}" placeholder="Search reference, customer, or contact" autocomplete="off"><button type="button" data-clear-search aria-label="Clear Search"{% if not term %} hidden{% endif %}>&times;</button></div>
@@ -27,6 +46,7 @@
           <label for="orders-status">Laundry Status</label>
           <select class="input mo-status-select" id="orders-status" name="status">
             <option value=""{% if not status %} selected{% endif %}>All Statuses ({{ total_orders }})</option>
+            <option value="pending_queue"{% if status == 'pending_queue' %} selected{% endif %}>Pending Processing ({{ counts[statuses.RECEIVED] + counts[statuses.PENDING] }})</option>
             {% for s in statuses.FLOW %}<option value="{{ s }}"{% if status == s %} selected{% endif %}>{{ s|status_label }} ({{ counts[s] }})</option>{% endfor %}
           </select>
         </div>
@@ -36,11 +56,21 @@
             {% for value, label in [('', 'All Payments'), ('unpaid', 'Unpaid'), ('partial', 'Partially Paid'), ('paid', 'Paid')] %}<option value="{{ value }}"{% if payment == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
           </select>
         </div>
+        <div class="mo-filter-field"><label for="orders-from">Created From</label><input class="input" id="orders-from" type="date" name="from" value="{{ from_date }}"></div>
+        <div class="mo-filter-field"><label for="orders-to">Created To</label><input class="input" id="orders-to" type="date" name="to" value="{{ to_date }}"></div>
+        <div class="mo-filter-field"><label for="orders-service">Service or Package</label><input class="input" id="orders-service" type="search" name="service" value="{{ service }}" placeholder="Filter by item"></div>
         <button class="btn btn-outline mo-native-search" type="submit">Search</button>
-        <a class="mo-clear" data-clear-filters href="{{ url_for('orders.index') }}"{% if not has_filters %} hidden{% endif %}>Clear Filters</a>
+        <a class="mo-clear" data-clear-filters href="{{ url_for('orders.index') }}"{% if not has_filters and not dashboard_filter %} hidden{% endif %}>Clear All Filters</a>
       </form>
+      {% if receipt == 'awaiting' %}<p class="mo-filter-context" role="status">Showing orders awaiting receipt confirmation.</p>{% endif %}
+      {% if waiting_pickup %}<p class="mo-filter-context" role="status">Showing ready orders that have not been picked up or disposed.</p>{% endif %}
     </div>
     <div class="mo-results" data-orders-results data-page="{{ pagination.page }}" data-pages="{{ pagination.pages }}" data-total="{{ pagination.total }}">
+      {% if dashboard_filter %}
+      {{ kpi_filter_banner(dashboard_filter, 'Orders Created', 'Showing orders created within the selected reporting period.', clear_dashboard_url, extra_filters) }}
+      {% else %}
+      {{ active_filter_banner(extra_filters, url_for('orders.index')) }}
+      {% endif %}
       <div class="mo-table-wrap"><table class="mo-table">
         <caption class="tw:sr-only">Laundry orders</caption>
         <colgroup><col class="mo-ref-col"><col class="mo-customer-col"><col class="mo-contact-col"><col class="mo-date-col"><col class="mo-laundry-col"><col class="mo-payment-col"><col class="mo-action-col"></colgroup>
@@ -53,15 +83,15 @@
             <td><span>{{ o.created_at|localdt('%b %d, %Y')|replace(' 0',' ') }}</span><span class="mo-time">{{ o.created_at|localdt('%I:%M %p') }}</span></td>
             <td><span class="status status-{{ o.status|status_tone }}" data-laundry-status="{{ o.status }}">{{ o.status|status_label }}</span>{% if not o.received_at %}<span class="mo-time">Awaiting receipt</span>{% endif %}</td>
             <td><span class="status status-{{ o.payment_status|payment_status_tone }}" data-payment-status="{{ o.payment_status }}">{{ o.payment_status|payment_status_label }}</span></td>
-            <td><a class="btn btn-outline mo-view" href="{{ url_for('orders.detail', reference=o.reference) }}" data-order-summary aria-haspopup="dialog" aria-controls="orderSummaryModal" aria-label="View order {{ o.reference }}"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>View</a></td>
+            <td><a class="btn btn-outline mo-view" href="{{ url_for('orders.detail', reference=o.reference, return_to=request.full_path) }}" data-order-summary aria-haspopup="dialog" aria-controls="orderSummaryModal" aria-label="View order {{ o.reference }}"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>View</a></td>
           </tr>{% else %}<tr><td colspan="7" class="mo-empty"><strong>{{ 'No orders match your filters.' if has_filters else 'No orders yet.' }}</strong><p>{{ 'Try a different search or clear your filters.' if has_filters else 'Your saved orders will appear here.' }}</p>{% if has_filters %}<a class="btn btn-outline" data-clear-filters href="{{ url_for('orders.index') }}">Clear Filters</a>{% endif %}</td></tr>{% endfor %}
         </tbody>
       </table></div>
       <!-- Supporting links or actions at the end of this part of the page. --><footer class="mo-footer"><span>Showing <strong>{{ (pagination.page-1)*pagination.per_page+1 if orders else 0 }}&ndash;{{ (pagination.page-1)*pagination.per_page+orders|length if orders else 0 }}</strong> of <strong>{{ pagination.total }}</strong> orders</span>
         <nav class="mo-pagination" aria-label="Pagination">
-          {% if pagination.has_prev %}<a href="{{ url_for('orders.index', q=term or none, status=status or none, payment=payment or none, page=pagination.prev_num) }}">Previous</a>{% else %}<button disabled>Previous</button>{% endif %}
-          {% for number in pagination.iter_pages(left_edge=1,right_edge=1,left_current=1,right_current=2) %}{% if number %}<a href="{{ url_for('orders.index', q=term or none, status=status or none, payment=payment or none, page=number) }}"{% if number == pagination.page %} aria-current="page"{% endif %}>{{ number }}</a>{% else %}<span aria-hidden="true">&hellip;</span>{% endif %}{% endfor %}
-          {% if pagination.has_next %}<a href="{{ url_for('orders.index', q=term or none, status=status or none, payment=payment or none, page=pagination.next_num) }}">Next</a>{% else %}<button disabled>Next</button>{% endif %}
+          {% if pagination.has_prev %}<a href="{{ url_for('orders.index', **dict(pagination_args, page=pagination.prev_num)) }}">Previous</a>{% else %}<button disabled>Previous</button>{% endif %}
+          {% for number in pagination.iter_pages(left_edge=1,right_edge=1,left_current=1,right_current=2) %}{% if number %}<a href="{{ url_for('orders.index', **dict(pagination_args, page=number)) }}"{% if number == pagination.page %} aria-current="page"{% endif %}>{{ number }}</a>{% else %}<span aria-hidden="true">&hellip;</span>{% endif %}{% endfor %}
+          {% if pagination.has_next %}<a href="{{ url_for('orders.index', **dict(pagination_args, page=pagination.next_num)) }}">Next</a>{% else %}<button disabled>Next</button>{% endif %}
         </nav>
       </footer>
     </div>
@@ -115,4 +145,4 @@
 </dialog>
 
 {% endblock %}
-{% block page_scripts %}<script src="{{ url_for('orders.static', filename='js/orders_list.js', v='status-dropdown') }}" defer></script>{% endblock %}
+{% block page_scripts %}<script src="{{ url_for('orders.static', filename='js/orders_list.js', v='kpi-card-context-20261201-v2-v3') }}" defer></script>{% endblock %}

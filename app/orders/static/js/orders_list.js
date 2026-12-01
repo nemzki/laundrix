@@ -8,6 +8,26 @@
   var search = form.querySelector("[name=q]");
   var statusInput = form.querySelector("[name=status]");
   var paymentInput = form.querySelector("[name=payment]");
+  var receiptInput = form.querySelector("[name=receipt]");
+  var waitingPickupInput = form.querySelector("[name=waiting_pickup]");
+  var fromInput = form.querySelector("[name=from]");
+  var toInput = form.querySelector("[name=to]");
+  var serviceInput = form.querySelector("[name=service]");
+  /* Format valid Philippine mobile numbers for display only. */
+  function formatContacts(container) {
+    container.querySelectorAll(".mo-contact").forEach(function (cell) {
+      var original = cell.textContent.trim();
+      if (!original || !/^\+?[\d\s().-]+$/.test(original)) return;
+      var digits = original.replace(/\D/g, "");
+      var local;
+      if (/^09\d{9}$/.test(digits)) local = digits;
+      else if (/^9\d{9}$/.test(digits)) local = "0" + digits;
+      else if (/^(?:63|\+63)9\d{9}$/.test(original.replace(/[\s().-]/g, ""))) local = "0" + digits.slice(-10);
+      else return;
+      cell.textContent = local.slice(0, 4) + " " + local.slice(4, 7) + " " + local.slice(7);
+    });
+  }
+  formatContacts(root);
   // A cached page with the legacy hidden status input can still use its native controls.
   if (!statusInput || statusInput.tagName !== "SELECT") {
     document.documentElement.classList.remove("orders-enhanced");
@@ -21,6 +41,15 @@
     if (search.value.trim()) url.searchParams.set("q", search.value.trim());
     if (statusInput.value) url.searchParams.set("status", statusInput.value);
     if (paymentInput.value) url.searchParams.set("payment", paymentInput.value);
+    if (receiptInput.value) url.searchParams.set("receipt", receiptInput.value);
+    if (waitingPickupInput && waitingPickupInput.value) url.searchParams.set("waiting_pickup", waitingPickupInput.value);
+    if (fromInput && fromInput.value) url.searchParams.set("from", fromInput.value);
+    if (toInput && toInput.value) url.searchParams.set("to", toInput.value);
+    if (serviceInput && serviceInput.value.trim()) url.searchParams.set("service", serviceInput.value.trim());
+    ["dashboard_filter", "dashboard_days", "dashboard_start", "dashboard_end", "dashboard_kpi", "created_scope"].forEach(function (name) {
+      var field = form.querySelector('[name="' + name + '"]');
+      if (field && field.value) url.searchParams.set(name, field.value);
+    });
     if (page && page > 1) url.searchParams.set("page", page);
     return url;
   }
@@ -29,8 +58,17 @@
     search.value = url.searchParams.get("q") || "";
     statusInput.value = url.searchParams.get("status") || "";
     paymentInput.value = url.searchParams.get("payment") || "";
+    receiptInput.value = url.searchParams.get("receipt") || "";
+    if (waitingPickupInput) waitingPickupInput.value = url.searchParams.get("waiting_pickup") || "";
+    if (fromInput) fromInput.value = url.searchParams.get("from") || "";
+    if (toInput) toInput.value = url.searchParams.get("to") || "";
+    if (serviceInput) serviceInput.value = url.searchParams.get("service") || "";
+    ["dashboard_filter", "dashboard_days", "dashboard_start", "dashboard_end", "dashboard_kpi", "created_scope"].forEach(function (name) {
+      var field = form.querySelector('[name="' + name + '"]');
+      if (field) field.value = url.searchParams.get(name) || "";
+    });
     root.querySelector("[data-clear-search]").hidden = !search.value;
-    root.querySelectorAll("[data-clear-filters]").forEach(function (link) { link.hidden = !search.value && !statusInput.value && !paymentInput.value; });
+    root.querySelectorAll("[data-clear-filters]").forEach(function (link) { link.hidden = !search.value && !statusInput.value && !paymentInput.value && !receiptInput.value && !(waitingPickupInput && waitingPickupInput.value) && !(fromInput && fromInput.value) && !(toInput && toInput.value) && !(serviceInput && serviceInput.value) && !url.searchParams.get("dashboard_filter"); });
   }
   // ORDER: Refresh filtered orders from Flask
   async function load(url, push, clamp) {
@@ -47,6 +85,7 @@
       if (controller !== current) return;
       var results = doc.querySelector("[data-orders-results]"), statusOptions = doc.querySelector("#orders-status");
       if (!results) throw new Error("Orders unavailable");
+      formatContacts(results);
       var pages = Number(results.dataset.pages), page = Number(results.dataset.page);
       if (!clamp && page > Math.max(1, pages)) {
         if (pages > 1) url.searchParams.set("page", pages);
@@ -71,6 +110,9 @@
   form.addEventListener("submit", function (event) { event.preventDefault(); load(requestURL(1), true); });
   statusInput.addEventListener("change", function () { load(requestURL(1), true); });
   paymentInput.addEventListener("change", function () { load(requestURL(1), true); });
+  if (fromInput) fromInput.addEventListener("change", function () { load(requestURL(1), true); });
+  if (toInput) toInput.addEventListener("change", function () { load(requestURL(1), true); });
+  if (serviceInput) serviceInput.addEventListener("input", function () { clearTimeout(debounce); debounce = setTimeout(function () { load(requestURL(1), true); }, 350); });
   search.addEventListener("input", function () {
     root.querySelector("[data-clear-search]").hidden = !search.value;
     clearTimeout(debounce); debounce = setTimeout(function () { load(requestURL(1), true); }, 350);
@@ -79,7 +121,7 @@
     var clearSearch = event.target.closest("[data-clear-search]");
     if (clearSearch) { search.value = ""; search.focus(); load(requestURL(1), true); return; }
     if (event.target.closest("[data-orders-retry]")) { load(new URL(lastURL), lastURL.href !== location.href); return; }
-    var link = event.target.closest(".mo-pagination a, [data-clear-filters]");
+    var link = event.target.closest(".mo-pagination a, [data-clear-filters], [data-remove-table-filter], .dashboard-kpi-filter-clear");
     if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.button === 0) {
       event.preventDefault(); var url = new URL(link.href); syncControls(url); load(url, true);
     }

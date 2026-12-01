@@ -1,7 +1,7 @@
 {% if styles %}
-  <link rel="stylesheet" href="{{ url_for('analytics.static', filename='css/analytics.css', v='admin-hierarchy-2026-11-v3') }}">
+  <link rel="stylesheet" href="{{ url_for('analytics.static', filename='css/analytics.css', v='admin-hierarchy-2026-12-v1') }}">
 {% else %}
   <script src="{{ url_for('core.static', filename='vendor/chartjs/chart.umd.min.js') }}" defer></script>
   <script src="{{ url_for('analytics.static', filename='js/analytics-export.js') }}" defer></script>
-  <script src="{{ url_for('analytics.static', filename='js/analytics-charts.js', v='admin-hierarchy-2026-11-v2') }}" defer></script>
+  <script src="{{ url_for('analytics.static', filename='js/analytics-charts.js', v='kpi-card-context-20261201-v2') }}" defer></script>
 {% endif %}

@@ -1,0 +1,28 @@
+.dashboard-kpi-filter {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 0 16px 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--lx-paint-blue-border, #bfdbfe);
+  border-radius: 10px;
+  background: var(--lx-paint-blue-bg, #eff6ff);
+  color: var(--lx-paint-text, #142b4c);
+  font-size: 13px;
+  line-height: 20px;
+}
+body.app .dashboard-kpi-filter.active-filter-banner { display: grid; }
+.dashboard-kpi-filter-heading { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.dashboard-kpi-filter-title { margin-right:2px; font-weight:600; text-transform:capitalize; }
+.dashboard-kpi-filter-chip { min-width:0; max-width:100%; padding:1px 7px; border:1px solid var(--lx-paint-blue-border, #bfdbfe); border-radius:999px; background:var(--lx-paint-surface, #fff); font-weight:500; white-space:normal; overflow-wrap:anywhere; }
+.dashboard-kpi-filter p { grid-column:1; min-width:0; margin:0; color:var(--lx-paint-secondary, #475569); overflow-wrap:anywhere; }
+.dashboard-kpi-filter-clear { grid-column:2; grid-row:1 / span 2; justify-self:end; max-width:100%; color:var(--lx-paint-blue-ink, #1d4ed8); font-weight:600; text-decoration:none; white-space:normal; }
+.dashboard-kpi-filter-clear:hover { text-decoration:underline; }
+.dashboard-kpi-filter-additional { display:flex; flex-wrap:wrap; align-items:center; gap:5px; flex:1 1 100%; color:var(--lx-paint-secondary, #475569); }
+.dashboard-kpi-filter-additional > strong { font-weight:600; }
+.dashboard-kpi-filter-removable { color:inherit; text-decoration:none; }
+.dashboard-kpi-filter-removable:hover { border-color:var(--lx-primary); }
+.dashboard-kpi-filter :focus-visible { outline:2px solid var(--lx-primary); outline-offset:2px; border-radius:3px; }
+@media(max-width:640px) { .dashboard-kpi-filter { grid-template-columns:minmax(0,1fr); align-items:start; margin-inline:12px; } .dashboard-kpi-filter-clear { grid-column:1; grid-row:auto; justify-self:start; } .dashboard-kpi-filter p { grid-column:1; } }

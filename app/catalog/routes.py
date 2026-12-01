@@ -87,7 +87,7 @@ def _audit_toggled(kind, obj):
 def index():
     """Catalog page with tabs for services, packages and extras."""
     tab = request.args.get("tab", "services")
-    if tab not in ("services", "packages", "addons"):
+    if tab not in ("all", "services", "packages", "addons"):
         tab = "services"
     return render_template(
         "catalog/index.html", tab=tab,
