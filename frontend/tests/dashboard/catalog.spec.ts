@@ -143,6 +143,20 @@ test('service add/edit, server errors, availability and historical pricing integ
   test.setTimeout(90000);await login(page);await page.goto('/admin/services/');await ready(page)
   await page.getByRole('tab',{name:/^Services /}).click()
   const original=await data(page),wash=original.rows.find(item=>item.kind==='services' && item.code==='wash')!
+  const availability=row(page,`services-${wash.id}`).getByRole('switch')
+  const controlStyle=await availability.evaluate(element=>{
+    const style=getComputedStyle(element),box=element.getBoundingClientRect()
+    const cell=element.closest('td')!.getBoundingClientRect(),group=element.parentElement!.getBoundingClientRect()
+    const probe=document.createElement('span');probe.style.color='var(--lx-primary)';element.after(probe)
+    const primary=getComputedStyle(probe).color;probe.remove()
+    return {width:box.width,height:box.height,radius:style.borderRadius,groupCenter:group.left+group.width/2,cellCenter:cell.left+cell.width/2,background:style.backgroundColor,label:element.parentElement!.querySelector('.catalog-availability-label')!.getAttribute('data-available'),labelColor:getComputedStyle(element.parentElement!.querySelector('.catalog-availability-label')!).color,primary}
+  })
+  expect(controlStyle.width).toBeGreaterThan(controlStyle.height*1.5)
+  expect(controlStyle.radius).toBe('9999px')
+  expect(Math.abs(controlStyle.groupCenter-controlStyle.cellCenter)).toBeLessThanOrEqual(1)
+  expect(controlStyle.background).toBe(controlStyle.primary)
+  expect(controlStyle.label).toBe('true')
+  expect(controlStyle.labelColor).toBe(controlStyle.primary)
   const list=await page.request.get('/orders/?q=Customer%2000')
   const reference=await page.evaluate(html=>new DOMParser().parseFromString(html,'text/html').querySelector('.mo-rows [data-ref]')!.getAttribute('data-ref')!,await list.text())
   const historical=await (await page.request.get(`/orders/${reference}`)).text()
