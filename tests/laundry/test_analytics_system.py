@@ -14,6 +14,7 @@ import pytest
 from app.analytics import exports
 from app.analytics.charts import get_chart_data, parse_period, period_bounds, reporting_period
 from app.analytics.ml.policy import DISPOSAL_DAYS
+from app.analytics.ml.predictions import get_waiting_orders
 from app.analytics.ml.system_data import load_records, shop_today, summarize
 from app.dashboard.routes import _trend
 from app.extensions import db
@@ -190,6 +191,56 @@ def test_mark_disposed_and_undo(app, admin_client, staff_client, method):
     assert db.session.scalar(db.select(db.func.count(OrderDisposal.id))) == 1
     assert admin_client.post(f"/admin/analytics/orders/{order.id}/undo-dispose").status_code == 302
     assert db.session.scalar(db.select(db.func.count(OrderDisposal.id))) == 0
+
+
+def test_disposals_page_uses_database_filters_paginates_and_undo_preserves_status(app, admin_client, staff_client):
+    orders = [
+        make_order(days_ago=20 + index, disposed=True, total=100 + index,
+                   name="Target Customer" if index == 0 else f"Disposed Customer {index:02}")
+        for index in range(17)
+    ]
+    page = admin_client.get("/admin/analytics/marked-as-disposed")
+    page_html = page.get_data(as_text=True)
+    assert page.status_code == 200
+    assert "Showing 1–15 of 17 records" in page_html
+    assert orders[0].reference in page_html and orders[14].reference in page_html
+    assert orders[15].reference not in page_html
+    for heading in ("Order", "Customer", "Marked On", "Total", "Action"):
+        assert f"<th scope=\"col\">{heading}</th>" in page_html or f">{heading}</th>" in page_html
+
+    next_page = admin_client.get("/admin/analytics/marked-as-disposed?page=2").get_data(as_text=True)
+    assert "Showing 16–17 of 17 records" in next_page
+    assert orders[15].reference in next_page and orders[16].reference in next_page
+
+    searched = admin_client.get("/admin/analytics/marked-as-disposed?q=Target+Customer").get_data(as_text=True)
+    assert "Showing 1–1 of 1 records" in searched
+    assert "Search: Target Customer" in searched and orders[0].reference in searched
+
+    disposed_date = to_local(orders[0].disposal.disposed_at).date().isoformat()
+    date_filtered = admin_client.get(
+        "/admin/analytics/marked-as-disposed",
+        query_string={"from": disposed_date, "to": disposed_date},
+    ).get_data(as_text=True)
+    assert "Marked From: " + disposed_date in date_filtered
+    assert orders[0].reference in date_filtered
+
+    oldest_first = admin_client.get("/admin/analytics/marked-as-disposed?sort=oldest&per_page=30").get_data(as_text=True)
+    assert oldest_first.index(orders[16].reference) < oldest_first.index(orders[0].reference)
+    assert staff_client.get("/admin/analytics/marked-as-disposed").status_code == 403
+
+    disposal = db.session.scalar(db.select(OrderDisposal).where(OrderDisposal.order_id == orders[0].id))
+    disposal_id = disposal.id
+    assert orders[0].status == OrderStatus.READY
+    undo_response = admin_client.post(
+        f"/admin/analytics/orders/{orders[0].id}/undo-dispose",
+        data={"return_to": "disposals_page", "q": "Target Customer", "sort": "newest",
+              "page": "1", "per_page": "15"},
+    )
+    assert undo_response.status_code == 302
+    assert undo_response.location.startswith("/admin/analytics/marked-as-disposed?")
+    assert db.session.get(Order, orders[0].id).status == OrderStatus.READY
+    assert db.session.get(OrderDisposal, disposal_id) is None
+    assert orders[0].reference in [row["reference"] for row in get_waiting_orders(None, shop_today())]
 
 
 def test_only_ready_orders_can_be_marked_disposed(app, admin_client, method):
@@ -370,6 +421,18 @@ def test_unified_dashboard_period_and_record_queries_match(app, admin_client, st
     assert current.reference in ready_records and old.reference in ready_records
     assert "of <strong>2</strong> orders" in ready_records
     assert staff_client.get(metrics["ready"]["href"]).status_code == 200
+    dashboard_html = admin_client.get("/dashboard/admin?ui=jinja").get_data(as_text=True)
+    assert 'href="/admin/analytics/waiting-for-pickup"' in dashboard_html
+    waiting_page = admin_client.get("/admin/analytics/waiting-for-pickup")
+    assert waiting_page.status_code == 200
+    waiting_html = waiting_page.get_data(as_text=True)
+    assert "Showing 1–2 of 2 orders" in waiting_html
+    for heading in ("Order", "Customer", "Ready", "Time Left", "Total", "Risk", "Action"):
+        assert f"<th scope=\"col\">{heading}</th>" in waiting_html or f">{heading}</th>" in waiting_html
+    no_matches = admin_client.get("/admin/analytics/waiting-for-pickup?q=no-such-customer")
+    assert "No orders match your filters." in no_matches.get_data(as_text=True)
+    assert "Search: no-such-customer" in no_matches.get_data(as_text=True)
+    assert staff_client.get("/admin/analytics/waiting-for-pickup").status_code == 403
     customer_query = parse_qs(urlparse(metrics["new_customers"]["href"]).query)
     assert customer_query["scope"] == ["created"]
     assert customer_query["dashboard_filter"] == ["1"]
@@ -395,6 +458,68 @@ def test_unified_dashboard_period_and_record_queries_match(app, admin_client, st
     legacy = admin_client.get("/admin/analytics/?days=90")
     assert legacy.status_code == 302 and legacy.location.startswith("/dashboard/admin?days=90&start=")
     assert legacy.location.endswith("#business-analytics")
+
+
+def test_waiting_page_paginates_and_applies_scoped_filters(app, admin_client, monkeypatch):
+    today = shop_today()
+    waiting = []
+    for number in range(1, 18):
+        score = 100 - number * 3
+        waiting.append({
+            "order_id": number,
+            "reference": f"WAIT-{number:02}",
+            "customer_name": f"Customer {number:02}",
+            "ready_date": today - timedelta(days=number),
+            "total": Decimal(number * 100),
+            "score_percent": score,
+            "band": "High" if score >= 85 else "Medium" if score >= 70 else "Low",
+            "days_waiting": number,
+            "days_left": DISPOSAL_DAYS - number,
+        })
+    monkeypatch.setattr(
+        "app.analytics.routes.get_waiting_page_report",
+        lambda: {"ml": {"scores_available": True}, "waiting": waiting,
+                 "waiting_summary": {"count": len(waiting)}},
+    )
+
+    first_page = admin_client.get("/admin/analytics/waiting-for-pickup")
+    first_html = first_page.get_data(as_text=True)
+    assert first_page.status_code == 200
+    assert "Showing 1–15 of 17 orders" in first_html
+    assert "WAIT-01" in first_html and "WAIT-15" in first_html and "WAIT-16" not in first_html
+    assert 'id="waiting-sort" name="sort"' in first_html
+    assert 'value="risk_desc" selected' in first_html
+
+    second_html = admin_client.get("/admin/analytics/waiting-for-pickup?page=2").get_data(as_text=True)
+    assert "Showing 16–17 of 17 orders" in second_html
+    assert "WAIT-16" in second_html and "WAIT-17" in second_html and "WAIT-01" not in second_html
+
+    high_risk = admin_client.get("/admin/analytics/waiting-for-pickup?risk=High").get_data(as_text=True)
+    assert "Showing 1–5 of 5 orders" in high_risk
+    assert "Risk: High" in high_risk
+
+    overdue_total = sum(item["days_left"] < 0 for item in waiting)
+    overdue = admin_client.get("/admin/analytics/waiting-for-pickup?timing=overdue").get_data(as_text=True)
+    assert f"of {overdue_total} orders" in overdue and "Time left: Past due" in overdue
+
+    lowest_first = admin_client.get("/admin/analytics/waiting-for-pickup?sort=risk_asc").get_data(as_text=True)
+    assert lowest_first.index("WAIT-17") < lowest_first.index("WAIT-16")
+
+    searched = admin_client.get("/admin/analytics/waiting-for-pickup?q=Customer+17").get_data(as_text=True)
+    assert "Showing 1–1 of 1 orders" in searched
+    assert "Search: Customer 17" in searched
+    assert "WAIT-17" in searched and "WAIT-16" not in searched
+
+    no_scores = [{**item, "score_percent": None, "band": None} for item in waiting]
+    monkeypatch.setattr(
+        "app.analytics.routes.get_waiting_page_report",
+        lambda: {"ml": {"scores_available": False}, "waiting": no_scores,
+                 "waiting_summary": {"count": len(no_scores)}},
+    )
+    unavailable_risk = admin_client.get("/admin/analytics/waiting-for-pickup?risk=High").get_data(as_text=True)
+    assert "Showing 1–15 of 17 orders" in unavailable_risk
+    assert "Risk scoring unavailable" in unavailable_risk
+    assert "Risk: High" not in unavailable_risk
 
 
 def test_kpi_record_filters_preserve_period_and_fixed_status(app, admin_client, staff_client, method):

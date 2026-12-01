@@ -1,14 +1,21 @@
 """Admin-only analytics and reporting routes."""
-from flask import Response, abort, flash, jsonify, redirect, request, stream_with_context, url_for
+from datetime import date
+from math import ceil
+
+from flask import Response, abort, flash, jsonify, redirect, render_template, request, stream_with_context, url_for
 from flask_login import current_user, login_required
+from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import joinedload
 
 from app.analytics import bp
 from app.analytics import exports
 from app.analytics.charts import reporting_period
 from app.analytics.ml.system_data import shop_today
+from app.analytics.services import get_waiting_page_report
 from app.audit import services as audit
 from app.core.decorators import role_required
+from app.core.timeutil import local_day_bounds_utc
 from app.extensions import db, limiter
 from app.models import Order, OrderDisposal, OrderStatus, Role
 
@@ -61,6 +68,223 @@ def _parse_export_request():
 def _export_redirect():
     period = {key: request.args.get(f"dashboard_{key}") for key in ("days", "start", "end")}
     return _dashboard_redirect("export-heading", period)
+
+
+@bp.get("/waiting-for-pickup", endpoint="waiting_orders")
+@login_required
+@role_required(Role.ADMIN)
+def waiting_orders():
+    """Show the live, eligible pickup queue with scoped search, filters and pagination."""
+    report = get_waiting_page_report()
+    term = request.args.get("q", "").strip()[:150]
+    risk = request.args.get("risk", "")
+    if not report["ml"]["scores_available"] or risk not in ("High", "Medium", "Low"):
+        risk = ""
+    timing = request.args.get("timing", "")
+    if timing not in ("overdue", "not_overdue"):
+        timing = ""
+    sort = request.args.get("sort", "risk_desc")
+    sort_options = (
+        ("risk_desc", "Highest risk first"),
+        ("risk_asc", "Lowest risk first"),
+        ("longest_waiting", "Longest waiting"),
+        ("shortest_waiting", "Shortest waiting"),
+        ("time_left", "Time left"),
+        ("total_desc", "Highest total"),
+    )
+    if sort not in dict(sort_options):
+        sort = "risk_desc"
+    per_page = request.args.get("per_page", 15, type=int)
+    if per_page not in (15, 30, 60):
+        per_page = 15
+
+    waiting = report["waiting"]
+    if term:
+        normalized_term = term.casefold()
+        waiting = [
+            item for item in waiting
+            if normalized_term in item["reference"].casefold()
+            or normalized_term in item["customer_name"].casefold()
+        ]
+    if risk:
+        waiting = [item for item in waiting if item["band"] == risk]
+    if timing == "overdue":
+        waiting = [item for item in waiting if item["days_left"] < 0]
+    elif timing == "not_overdue":
+        waiting = [item for item in waiting if item["days_left"] >= 0]
+
+    if sort == "risk_asc":
+        waiting.sort(key=lambda item: (
+            item["score_percent"] is None,
+            item["score_percent"] if item["score_percent"] is not None else -1,
+            item["days_left"], item["reference"],
+        ))
+    elif sort == "longest_waiting":
+        waiting.sort(key=lambda item: (-item["days_waiting"], item["days_left"], item["reference"]))
+    elif sort == "shortest_waiting":
+        waiting.sort(key=lambda item: (item["days_waiting"], item["reference"]))
+    elif sort == "time_left":
+        waiting.sort(key=lambda item: (item["days_left"], item["reference"]))
+    elif sort == "total_desc":
+        waiting.sort(key=lambda item: (-item["total"], item["reference"]))
+
+    total = len(waiting)
+    pages = max(1, ceil(total / per_page))
+    page = min(max(1, request.args.get("page", 1, type=int)), pages)
+    first = (page - 1) * per_page
+    page_items = waiting[first:first + per_page]
+    args = {
+        "q": term or None, "risk": risk or None, "timing": timing or None,
+        "sort": sort, "per_page": per_page, "page": page,
+    }
+    active_filters = []
+    if term:
+        active_filters.append(dict(
+            label=f"Search: {term}",
+            url=url_for("analytics.waiting_orders", **dict(args, q=None, page=None)),
+        ))
+    if risk:
+        active_filters.append(dict(
+            label=f"Risk: {risk}",
+            url=url_for("analytics.waiting_orders", **dict(args, risk=None, page=None)),
+        ))
+    if timing:
+        timing_label = "Past due" if timing == "overdue" else "Not past due"
+        active_filters.append(dict(
+            label=f"Time left: {timing_label}",
+            url=url_for("analytics.waiting_orders", **dict(args, timing=None, page=None)),
+        ))
+    if sort != "risk_desc":
+        active_filters.append(dict(
+            label=f"Sort: {dict(sort_options)[sort]}",
+            url=url_for("analytics.waiting_orders", **dict(args, sort=None, page=None)),
+        ))
+
+    return render_template(
+        "analytics/waiting.html", report=report, waiting_rows=page_items,
+        term=term, risk=risk, timing=timing, sort=sort, sort_options=sort_options,
+        per_page=per_page, page=page, pages=pages, total=total,
+        first=first + 1 if page_items else 0, last=first + len(page_items),
+        args=args, active_filters=active_filters,
+        clear_url=url_for("analytics.waiting_orders"),
+    )
+
+
+@bp.get("/marked-as-disposed", endpoint="disposals_page")
+@login_required
+@role_required(Role.ADMIN)
+def disposals_page():
+    """Show real disposal records with scoped search, date filters, sorting and pagination."""
+    term = request.args.get("q", "").strip()[:150]
+    raw_from = request.args.get("from", "").strip()
+    raw_to = request.args.get("to", "").strip()
+    try:
+        from_day = date.fromisoformat(raw_from) if raw_from else None
+        to_day = date.fromisoformat(raw_to) if raw_to else None
+    except ValueError:
+        from_day = to_day = None
+    if from_day and to_day and from_day > to_day:
+        from_day = to_day = None
+    from_date = from_day.isoformat() if from_day else ""
+    to_date = to_day.isoformat() if to_day else ""
+
+    sort_options = (
+        ("newest", "Newest marked first"),
+        ("oldest", "Oldest marked first"),
+        ("total_high", "Highest total"),
+        ("total_low", "Lowest total"),
+        ("customer", "Customer A–Z"),
+    )
+    sort = request.args.get("sort", "newest")
+    if sort not in dict(sort_options):
+        sort = "newest"
+    per_page = request.args.get("per_page", 15, type=int)
+    if per_page not in (15, 30, 60):
+        per_page = 15
+
+    conditions = []
+    if term:
+        escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped}%"
+        conditions.append(or_(
+            Order.reference.ilike(pattern, escape="\\"),
+            Order.customer_name.ilike(pattern, escape="\\"),
+        ))
+    if from_day:
+        conditions.append(OrderDisposal.disposed_at >= local_day_bounds_utc(from_day)[0])
+    if to_day:
+        conditions.append(OrderDisposal.disposed_at < local_day_bounds_utc(to_day)[1])
+
+    total = db.session.scalar(
+        db.select(db.func.count(OrderDisposal.id))
+        .join(OrderDisposal.order)
+        .where(*conditions)
+    ) or 0
+    pages = max(1, ceil(total / per_page))
+    page = min(max(1, request.args.get("page", 1, type=int)), pages)
+    ordering = {
+        "newest": (OrderDisposal.disposed_at.desc(), OrderDisposal.id.desc()),
+        "oldest": (OrderDisposal.disposed_at.asc(), OrderDisposal.id.asc()),
+        "total_high": (Order.total.desc(), OrderDisposal.id.desc()),
+        "total_low": (Order.total.asc(), OrderDisposal.id.desc()),
+        "customer": (Order.customer_name.asc(), Order.reference.asc(), OrderDisposal.id.desc()),
+    }[sort]
+    disposal_records = db.session.scalars(
+        db.select(OrderDisposal)
+        .join(OrderDisposal.order)
+        .options(joinedload(OrderDisposal.order))
+        .where(*conditions)
+        .order_by(*ordering)
+        .offset((page - 1) * per_page)
+        .limit(per_page)
+    ).unique().all()
+    disposal_rows = [
+        {
+            "order_id": item.order.id,
+            "reference": item.order.reference,
+            "customer_name": item.order.customer_name,
+            "disposed_at": item.disposed_at,
+            "total": item.order.total,
+        }
+        for item in disposal_records
+    ]
+
+    args = {
+        "q": term or None, "from": from_date or None, "to": to_date or None,
+        "sort": sort, "per_page": per_page, "page": page,
+    }
+    active_filters = []
+    if term:
+        active_filters.append(dict(
+            label=f"Search: {term}",
+            url=url_for("analytics.disposals_page", **dict(args, q=None, page=None)),
+        ))
+    if from_date:
+        active_filters.append(dict(
+            label=f"Marked From: {from_date}",
+            url=url_for("analytics.disposals_page", **dict(args, **{"from": None, "page": None})),
+        ))
+    if to_date:
+        active_filters.append(dict(
+            label=f"Marked To: {to_date}",
+            url=url_for("analytics.disposals_page", **dict(args, **{"to": None, "page": None})),
+        ))
+    if sort != "newest":
+        active_filters.append(dict(
+            label=f"Sort: {dict(sort_options)[sort]}",
+            url=url_for("analytics.disposals_page", **dict(args, sort=None, page=None)),
+        ))
+
+    return render_template(
+        "analytics/disposals.html", disposal_rows=disposal_rows,
+        term=term, from_date=from_date, to_date=to_date,
+        sort=sort, sort_options=sort_options, per_page=per_page,
+        page=page, pages=pages, total=total,
+        first=(page - 1) * per_page + 1 if disposal_rows else 0,
+        last=(page - 1) * per_page + len(disposal_rows),
+        args=args, active_filters=active_filters,
+        clear_url=url_for("analytics.disposals_page"),
+    )
 
 
 @bp.get("/export/preview", endpoint="export_preview")
@@ -151,6 +375,13 @@ def dispose(order_id):
         except IntegrityError:  # double-click / two admins at once
             db.session.rollback()
             flash(f"Order {order.reference} is already marked as disposed.", "info")
+    if request.form.get("return_to") == "waiting_page":
+        return_args = {
+            key: request.form.get(key)
+            for key in ("q", "risk", "timing", "sort", "page", "per_page")
+            if request.form.get(key)
+        }
+        return redirect(url_for("analytics.waiting_orders", **return_args))
     return _dashboard_redirect("waiting-for-pickup", request.form)
 
 
@@ -171,4 +402,11 @@ def undo_dispose(order_id):
     )
     db.session.commit()
     flash(f"Disposed mark removed from order {reference}.", "success")
+    if request.form.get("return_to") == "disposals_page":
+        return_args = {
+            key: request.form.get(key)
+            for key in ("q", "from", "to", "sort", "page", "per_page")
+            if request.form.get(key)
+        }
+        return redirect(url_for("analytics.disposals_page", **return_args))
     return _dashboard_redirect("dashboard-disposals", request.form)

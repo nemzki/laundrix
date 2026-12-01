@@ -70,6 +70,12 @@
 }
 /* Cards and data displays. Group related information and make rows easier to scan. */
 .analytics-card { min-width: 0; }
+.analytics-heading-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.analytics-heading-title h2 { margin: 0; }
+.analytics-heading-title .analytics-pill { flex: 0 0 auto; }
+.analytics-record-filters :is(input.input, select.input) {
+  border: 1px solid var(--lx-paint-border, #cbd5e1);
+}
 
 .analytics-sub { display: block; margin: 2px 0 0; color: var(--muted-foreground, #64748b); font-size: 12px; font-weight: 400; line-height: 1.4; }
 .analytics-meta { margin: 0; color: var(--muted-foreground, #64748b); font-size: 12px; }

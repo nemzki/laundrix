@@ -1,0 +1,73 @@
+{% extends "core/app_shell.html" %}
+{% from "core/_active_filter_banner.html" import active_filter_banner %}
+{% from "dashboard/_record_controls.html" import back_to_dashboard %}
+{% block title %}Orders Waiting for Pickup · Laundrix{% endblock %}
+{% block body_class %}{{ super() }} admin-workspace{% endblock %}
+{% block page_head %}
+  <link rel="stylesheet" href="{{ url_for('core.static', filename='react-dashboard/dashboard.css') }}">
+  <link rel="stylesheet" href="{{ url_for('analytics.static', filename='css/analytics.css') }}">
+  <link rel="stylesheet" href="{{ url_for('dashboard.static', filename='css/records.css') }}">
+{% endblock %}
+{% block page_title %}Orders Waiting for Pickup{% endblock %}
+{% block page_subtitle %}Current ready orders without a disposal record · {{ total }} matching order{{ '' if total == 1 else 's' }}{% endblock %}
+{% block page_actions %}{{ back_to_dashboard(url_for('dashboard.admin_dashboard', _anchor='waiting-for-pickup')) }}{% endblock %}
+{% block content %}
+<div class="lx-react lx-dashboard" data-dashboard-role="admin">
+  <section class="card dashboard-card dashboard-panel analytics-card dashboard-records" aria-label="Orders waiting for pickup">
+    <div class="dashboard-panel-heading analytics-subheading">
+      <div><h2>Current pickup queue</h2><p class="analytics-sub">Highest risk first by default.</p></div>
+      <span class="analytics-pill" data-tone="neutral">{{ total }} waiting</span>
+    </div>
+    <form class="dashboard-records-filters analytics-record-filters" method="get" action="{{ url_for('analytics.waiting_orders') }}" role="search" aria-label="Filter waiting orders">
+      <div class="dashboard-record-search">
+        <label class="tw:sr-only" for="waiting-search">Search orders</label>
+        <input class="input" id="waiting-search" type="search" name="q" value="{{ term }}" maxlength="150" placeholder="Search order or customer">
+      </div>
+      <label class="tw:sr-only" for="waiting-risk">Risk level</label>
+      <select class="input" id="waiting-risk" name="risk"{% if not report.ml.scores_available %} disabled{% endif %}>
+        {% if report.ml.scores_available %}
+          <option value="">All risk levels</option>
+          {% for value in ('High', 'Medium', 'Low') %}<option value="{{ value }}"{% if risk == value %} selected{% endif %}>{{ value }} risk</option>{% endfor %}
+        {% else %}
+          <option value="">Risk scoring unavailable</option>
+        {% endif %}
+      </select>
+      <label class="tw:sr-only" for="waiting-timing">Time left</label>
+      <select class="input" id="waiting-timing" name="timing">
+        <option value="">All time ranges</option>
+        <option value="overdue"{% if timing == 'overdue' %} selected{% endif %}>Past due</option>
+        <option value="not_overdue"{% if timing == 'not_overdue' %} selected{% endif %}>Not past due</option>
+      </select>
+      <label class="tw:sr-only" for="waiting-sort">Sort orders</label>
+      <select class="input" id="waiting-sort" name="sort">
+        {% for value, label in sort_options %}<option value="{{ value }}"{% if sort == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+      <label class="tw:sr-only" for="waiting-per-page">Rows per page</label>
+      <select class="input" id="waiting-per-page" name="per_page">
+        {% for size in (15, 30, 60) %}<option value="{{ size }}"{% if per_page == size %} selected{% endif %}>{{ size }} per page</option>{% endfor %}
+      </select>
+      <button class="btn btn-primary" type="submit">Apply</button>
+      <a class="btn btn-outline dashboard-record-reset" href="{{ clear_url }}">Reset</a>
+    </form>
+    {{ active_filter_banner(active_filters, clear_url) }}
+    {% if waiting_rows %}
+    <div class="analytics-scroll analytics-scroll-short" tabindex="0" role="region" aria-label="Waiting orders table">
+      {% set waiting_page = true %}
+      {% include "analytics/_waiting_table.html" %}
+    </div>
+    {% else %}
+    <p class="analytics-empty">{{ 'No orders match your filters.' if active_filters else 'No orders are waiting for pickup.' }}</p>
+    {% endif %}
+    <footer class="dashboard-records-footer">
+      <span>Showing {{ first }}–{{ last }} of {{ total }} orders</span>
+      {% if pages > 1 %}
+      <nav class="pagination" aria-label="Pagination">
+        {% if page > 1 %}<a class="btn btn-outline btn-sm" href="{{ url_for('analytics.waiting_orders', **dict(args, page=page-1)) }}">Previous</a>{% else %}<span class="btn btn-outline btn-sm is-disabled" aria-disabled="true">Previous</span>{% endif %}
+        <span class="muted" aria-current="page">Page {{ page }} of {{ pages }}</span>
+        {% if page < pages %}<a class="btn btn-outline btn-sm" href="{{ url_for('analytics.waiting_orders', **dict(args, page=page+1)) }}">Next</a>{% else %}<span class="btn btn-outline btn-sm is-disabled" aria-disabled="true">Next</span>{% endif %}
+      </nav>
+      {% endif %}
+    </footer>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,62 @@
+{% extends "core/app_shell.html" %}
+{% from "core/_active_filter_banner.html" import active_filter_banner %}
+{% from "dashboard/_record_controls.html" import back_to_dashboard %}
+{% block title %}Marked as Disposed · Laundrix{% endblock %}
+{% block body_class %}{{ super() }} admin-workspace{% endblock %}
+{% block page_head %}
+  <link rel="stylesheet" href="{{ url_for('core.static', filename='react-dashboard/dashboard.css') }}">
+  <link rel="stylesheet" href="{{ url_for('analytics.static', filename='css/analytics.css') }}">
+  <link rel="stylesheet" href="{{ url_for('dashboard.static', filename='css/records.css') }}">
+{% endblock %}
+{% block page_title %}Marked as Disposed{% endblock %}
+{% block page_subtitle %}Disposal records only; original order statuses are unchanged · {{ total }} matching record{{ '' if total == 1 else 's' }}{% endblock %}
+{% block page_actions %}{{ back_to_dashboard(url_for('dashboard.admin_dashboard', _anchor='dashboard-disposals')) }}{% endblock %}
+{% block content %}
+<div class="lx-react lx-dashboard" data-dashboard-role="admin">
+  <section class="card dashboard-card dashboard-panel analytics-card dashboard-records" aria-label="Marked as disposed records">
+    <div class="dashboard-panel-heading">
+      <div><h2>Marked as disposed</h2><p class="analytics-sub">Undo removes only the disposal record; the order keeps its current status.</p></div>
+      <span class="analytics-pill" data-tone="neutral">{{ total }} total</span>
+    </div>
+    <form class="dashboard-records-filters analytics-record-filters" method="get" action="{{ url_for('analytics.disposals_page') }}" role="search" aria-label="Filter disposal records">
+      <div class="dashboard-record-search">
+        <label class="tw:sr-only" for="disposals-search">Search orders or customers</label>
+        <input class="input" id="disposals-search" type="search" name="q" value="{{ term }}" maxlength="150" placeholder="Search order or customer">
+      </div>
+      <label class="tw:sr-only" for="disposals-from">Marked from</label>
+      <input class="input" id="disposals-from" type="date" name="from" value="{{ from_date }}" aria-label="Marked from">
+      <label class="tw:sr-only" for="disposals-to">Marked to</label>
+      <input class="input" id="disposals-to" type="date" name="to" value="{{ to_date }}" aria-label="Marked to">
+      <label class="tw:sr-only" for="disposals-sort">Sort disposal records</label>
+      <select class="input" id="disposals-sort" name="sort">
+        {% for value, label in sort_options %}<option value="{{ value }}"{% if sort == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+      <label class="tw:sr-only" for="disposals-per-page">Rows per page</label>
+      <select class="input" id="disposals-per-page" name="per_page">
+        {% for size in (15, 30, 60) %}<option value="{{ size }}"{% if per_page == size %} selected{% endif %}>{{ size }} per page</option>{% endfor %}
+      </select>
+      <button class="btn btn-primary" type="submit">Apply</button>
+      <a class="btn btn-outline dashboard-record-reset" href="{{ clear_url }}">Reset</a>
+    </form>
+    {{ active_filter_banner(active_filters, clear_url) }}
+    {% if disposal_rows %}
+    <div class="analytics-scroll analytics-scroll-short" tabindex="0" role="region" aria-label="Marked as disposed table">
+      {% set disposals_page = true %}
+      {% include "analytics/_disposals_table.html" %}
+    </div>
+    {% else %}
+    <p class="analytics-empty">{{ 'No disposal records match your filters.' if active_filters else 'No orders are marked as disposed.' }}</p>
+    {% endif %}
+    <footer class="dashboard-records-footer">
+      <span>Showing {{ first }}–{{ last }} of {{ total }} records</span>
+      {% if pages > 1 %}
+      <nav class="pagination" aria-label="Pagination">
+        {% if page > 1 %}<a class="btn btn-outline btn-sm" href="{{ url_for('analytics.disposals_page', **dict(args, page=page-1)) }}">Previous</a>{% else %}<span class="btn btn-outline btn-sm is-disabled" aria-disabled="true">Previous</span>{% endif %}
+        <span class="muted" aria-current="page">Page {{ page }} of {{ pages }}</span>
+        {% if page < pages %}<a class="btn btn-outline btn-sm" href="{{ url_for('analytics.disposals_page', **dict(args, page=page+1)) }}">Next</a>{% else %}<span class="btn btn-outline btn-sm is-disabled" aria-disabled="true">Next</span>{% endif %}
+      </nav>
+      {% endif %}
+    </footer>
+  </section>
+</div>
+{% endblock %}

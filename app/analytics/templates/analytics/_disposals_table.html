@@ -1,0 +1,26 @@
+<table class="dashboard-table analytics-table">
+  <caption class="tw:sr-only">Orders marked as disposed</caption>
+  <thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Marked {{ 'On' if disposals_page|default(false) else 'on' }}</th><th scope="col" class="analytics-num">Total</th><th scope="col">Action</th></tr></thead>
+  <tbody>
+    {% for row in disposal_rows %}
+    <tr>
+      <td><a class="dashboard-reference" href="{{ url_for('orders.detail', reference=row.reference) }}">{{ row.reference }}</a></td>
+      <td>{{ row.customer_name }}</td>
+      <td>{{ row.disposed_at|localdt('%b %d, %Y') }}</td>
+      <td class="analytics-num">{{ row.total|peso }}</td>
+      <td>
+        <form method="post" action="{{ url_for('analytics.undo_dispose', order_id=row.order_id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          {% if disposals_page %}
+            <input type="hidden" name="return_to" value="disposals_page">
+            {% for name, value in args.items() if value is not none and value != '' %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+          {% else %}
+            {% for name, value in period.items() %}<input type="hidden" data-dashboard-period name="{{ name }}" value="{{ value }}">{% endfor %}
+          {% endif %}
+          <button class="analytics-btn" type="submit">Undo</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>

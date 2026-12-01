@@ -48,6 +48,13 @@ def refresh_monitoring():
     return {"ml": {"scores_available": run is not None}, **_monitoring(run, today, records)}
 
 
+def get_waiting_page_report():
+    """Build the pickup queue with the same model setup and eligible records as the dashboard."""
+    records, today = load_records()
+    run, _status, _message, _info = ensure_model(records, today)
+    return {"ml": {"scores_available": run is not None}, **_monitoring(run, today, records)}
+
+
 def get_analytics_report(days, charts=None):
     """Build everything the Analytics & Reports page needs.
 

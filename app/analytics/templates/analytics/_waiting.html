@@ -1,36 +1,10 @@
 {% set ml = report.ml %}
 {% set ws = report.waiting_summary %}
-{% macro pct(v) %}{{ ((v * 100)|round(1))|string|replace(".0", "") }}%{% endmacro %}
-      <div class="dashboard-panel-heading analytics-subheading" id="waiting-for-pickup"><div><h2>Orders waiting for pickup</h2><p class="analytics-sub">Current ready orders without a disposal record{% if ml.scores_available %}, highest risk first{% endif %}.</p></div><span class="analytics-pill" data-tone="neutral">{{ ws.count }} waiting</span></div>
+      <div class="dashboard-panel-heading analytics-subheading" id="waiting-for-pickup"><div><div class="analytics-heading-title"><h2>Orders waiting for pickup</h2><span class="analytics-pill" data-tone="neutral">{{ ws.count }} waiting</span></div><p class="analytics-sub">Current ready orders without a disposal record{% if ml.scores_available %}, highest risk first{% endif %}.</p></div><a class="analytics-btn" href="{{ url_for('analytics.waiting_orders') }}">View all</a></div>
       {% if report.waiting %}
         <div class="analytics-scroll">
-          <!-- Records displayed in rows under matching column headings. --><table class="dashboard-table analytics-table">
-            <thead><tr><th>Order</th><th>Customer</th><th>Ready</th><th>Time left</th><th class="analytics-num">Total</th>{% if ml.scores_available %}<th>Risk</th>{% endif %}<th>Action</th></tr></thead>
-            <tbody>
-              {% for item in report.waiting %}
-              <tr>
-                <td><a class="dashboard-reference" href="{{ url_for('orders.detail', reference=item.reference) }}">{{ item.reference }}</a></td>
-                <td>{{ item.customer_name }}</td>
-                <td>{{ item.ready_date.strftime('%b %d') }}</td>
-                <td>
-                  {% if item.days_left < 0 %}<span class="analytics-pill" data-tone="high">Past due</span>{% else %}{{ item.days_left }} day{{ '' if item.days_left == 1 else 's' }} left{% endif %}
-                  <span class="analytics-sub">Waiting {{ item.days_waiting }} day{{ '' if item.days_waiting == 1 else 's' }}</span>
-                </td>
-                <td class="analytics-num">{{ item.total|peso }}</td>
-                {% if ml.scores_available %}<td><span class="analytics-pill" data-tone="{{ item.band|lower }}">{{ item.band }} · {{ pct(item.score_percent / 100) }}</span></td>{% endif %}
-                <td class="analytics-action-column">
-                  <div class="analytics-action-cell">
-                    <form method="post" action="{{ url_for('analytics.dispose', order_id=item.order_id) }}">
-                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                      {% for name, value in period.items() %}<input type="hidden" data-dashboard-period name="{{ name }}" value="{{ value }}">{% endfor %}
-                      <button class="analytics-btn analytics-action-button" data-variant="danger" type="submit">Mark as Disposed</button>
-                    </form>
-                  </div>
-                </td>
-              </tr>
-              {% endfor %}
-            </tbody>
-          </table>
+          {% set waiting_rows = report.waiting %}
+          {% include "analytics/_waiting_table.html" %}
         </div>
       {% else %}
         <p class="analytics-empty">No orders are waiting for pickup.</p>

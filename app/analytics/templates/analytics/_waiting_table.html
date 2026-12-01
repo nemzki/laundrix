@@ -1,0 +1,35 @@
+{% set show_risk = report.ml.scores_available or waiting_page|default(false) %}
+{% macro pct(v) %}{{ ((v * 100)|round(1))|string|replace(".0", "") }}%{% endmacro %}
+<table class="dashboard-table analytics-table">
+  <caption class="tw:sr-only">Orders waiting for pickup</caption>
+  <thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Ready</th><th scope="col">Time {{ 'Left' if waiting_page|default(false) else 'left' }}</th><th scope="col" class="analytics-num">Total</th>{% if show_risk %}<th scope="col">Risk</th>{% endif %}<th scope="col">Action</th></tr></thead>
+  <tbody>
+    {% for item in waiting_rows %}
+    <tr>
+      <td><a class="dashboard-reference" href="{{ url_for('orders.detail', reference=item.reference) }}">{{ item.reference }}</a></td>
+      <td>{{ item.customer_name }}</td>
+      <td>{{ item.ready_date.strftime('%b %d') }}</td>
+      <td>
+        {% if item.days_left < 0 %}<span class="analytics-pill" data-tone="high">Past due</span>{% else %}{{ item.days_left }} day{{ '' if item.days_left == 1 else 's' }} left{% endif %}
+        <span class="analytics-sub">Waiting {{ item.days_waiting }} day{{ '' if item.days_waiting == 1 else 's' }}</span>
+      </td>
+      <td class="analytics-num">{{ item.total|peso }}</td>
+      {% if show_risk %}<td>{% if item.band %}<span class="analytics-pill" data-tone="{{ item.band|lower }}">{{ item.band }} · {{ pct(item.score_percent / 100) }}</span>{% else %}<span class="analytics-pill" data-tone="neutral">Not available</span>{% endif %}</td>{% endif %}
+      <td class="analytics-action-column">
+        <div class="analytics-action-cell">
+          <form method="post" action="{{ url_for('analytics.dispose', order_id=item.order_id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {% if waiting_page %}
+              <input type="hidden" name="return_to" value="waiting_page">
+              {% for name, value in args.items() if value is not none and value != '' %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+            {% else %}
+              {% for name, value in period.items() %}<input type="hidden" data-dashboard-period name="{{ name }}" value="{{ value }}">{% endfor %}
+            {% endif %}
+            <button class="analytics-btn analytics-action-button" data-variant="danger" type="submit">Mark as Disposed</button>
+          </form>
+        </div>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>

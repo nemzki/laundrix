@@ -21,7 +21,7 @@
       <article class="dashboard-card dashboard-metric" data-analytics-kpi="average">
         <div><p class="dashboard-metric-label">Avg. revenue per order</p><p class="dashboard-metric-value" data-analytics-value="avg_order">{{ c.summary.avg_order|peso if c.summary.avg_order is not none else '—' }}</p><p class="dashboard-metric-scope">Net revenue &divide; orders created in this period</p></div><span class="dashboard-metric-icon" aria-hidden="true">{{ metric_icon('chart') }}</span>
       </article>
-      <a class="dashboard-card dashboard-metric" data-analytics-kpi="waiting" href="{{ url_for('orders.index', status='ready', waiting_pickup=1) }}">
+      <a class="dashboard-card dashboard-metric" data-analytics-kpi="waiting" href="{{ url_for('analytics.waiting_orders') }}">
         <div><p class="dashboard-metric-label">Waiting for pickup</p><p class="dashboard-metric-value" data-analytics-value="waiting">{{ report.waiting_summary.count }}</p><p class="dashboard-metric-scope">Current pickup queue</p></div><span class="dashboard-metric-icon" aria-hidden="true">{{ metric_icon('ready') }}</span>
       </a>
     </div>

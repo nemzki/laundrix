@@ -308,6 +308,65 @@ for (const width of [320, 1440]) test(`Details quantities, instructions and live
   await expect(page.locator('#rev-total')).toHaveText('₱235.00')
 })
 
+for (const width of [320, 390, 1440]) test(`Service detail and add-on controls align at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 1000 })
+  await login(page); await existingCustomer(page)
+
+  await openCatalogGroup(page, 'addons')
+  const extras = page.locator('[data-extra]')
+  await extras.nth(0).locator('input[value=paid]').check()
+  await extras.nth(1).locator('input[value=customer_supplied]').check()
+  await expect(extras.nth(0).locator('.extra-qty')).toBeVisible()
+  await expect(extras.nth(1).locator('.extra-qty')).toBeVisible()
+  const addonAlignment = await extras.evaluateAll(nodes => nodes.slice(0, 2).map(node => {
+    const options = node.querySelector('.extra-opts')!.getBoundingClientRect()
+    const quantity = node.querySelector('.extra-qty')!.getBoundingClientRect()
+    const selected = node.querySelector('input[value="paid"], input[value="customer_supplied"]')!
+      .closest('.check')!.getBoundingClientRect()
+    return {
+      quantityRight: quantity.right,
+      optionsRight: options.right,
+      selectedRight: selected.right,
+      optionsLeft: options.left,
+    }
+  }))
+  for (const addon of addonAlignment) {
+    expect(Math.abs(addon.quantityRight - addon.optionsRight)).toBeLessThanOrEqual(1)
+    expect(addon.selectedRight).toBeLessThanOrEqual(addon.optionsRight + 1)
+    expect(addon.selectedRight).toBeGreaterThan(addon.optionsLeft)
+  }
+  expect(Math.abs(addonAlignment[0].quantityRight - addonAlignment[1].quantityRight)).toBeLessThanOrEqual(1)
+
+  await openCatalogGroup(page, 'services')
+  const washInput = page.locator('input[data-code=wash]')
+  const dryInput = page.locator('input[data-code=dry]')
+  await washInput.locator('..').click()
+  await dryInput.locator('..').click()
+  await next(page, 3)
+  const serviceRows = await page.locator('.detail-card').evaluateAll(cards => cards.map(card => {
+    const form = card.querySelector('.form-grid')!.getBoundingClientRect()
+    const quantity = card.querySelector('.detail-quantity')!.getBoundingClientRect()
+    return { formX: form.x, quantityX: quantity.x, quantityWidth: quantity.width }
+  }))
+  expect(serviceRows).toHaveLength(2)
+  expect(Math.abs(serviceRows[0].formX - serviceRows[1].formX)).toBeLessThanOrEqual(1)
+  expect(Math.abs(serviceRows[0].quantityX - serviceRows[1].quantityX)).toBeLessThanOrEqual(1)
+  expect(Math.abs(serviceRows[0].quantityWidth - serviceRows[1].quantityWidth)).toBeLessThanOrEqual(1)
+
+  await page.locator('#btn-back').click(); await step(page, 2)
+  await washInput.locator('..').click()
+  await dryInput.locator('..').click()
+  await openCatalogGroup(page, 'packages')
+  await openPackageCategories(page)
+  const weightPackage = page.locator('input[data-kind=package][data-measure=weight]').first()
+  await weightPackage.locator('..').click()
+  await next(page, 3)
+  const packageControls = await page.locator('.detail-card .detail-quantity').evaluateAll(nodes =>
+    nodes.map(node => node.getBoundingClientRect().y))
+  expect(packageControls).toHaveLength(2)
+  expect(Math.abs(packageControls[0] - packageControls[1])).toBeLessThanOrEqual(1)
+})
+
 test('new customer validation, duplicate suggestion and explicit override remain server-backed', async ({ page }) => {
   await login(page)
   await page.locator('[data-cust-mode=new]').click()

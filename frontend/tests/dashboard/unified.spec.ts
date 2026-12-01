@@ -13,6 +13,37 @@ const formatPeso = (amount: number | string | null) => amount == null
   ? String.fromCharCode(0x2014)
   : String.fromCharCode(0x20b1) + Number(amount).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
+async function expectAnalyticsRecordFilterStyles(page: Page) {
+  const form = page.locator('form.analytics-record-filters')
+  const controls = await form.locator('input.input, select.input').evaluateAll(elements =>
+    elements.map(element => {
+      const style = getComputedStyle(element)
+      return { borderWidth: style.borderTopWidth, borderStyle: style.borderTopStyle, borderColor: style.borderTopColor }
+    }))
+  expect(controls.length).toBeGreaterThan(1)
+  for (const control of controls) {
+    expect(control.borderWidth).toBe('1px')
+    expect(control.borderStyle).not.toBe('none')
+    expect(control.borderColor).not.toBe('transparent')
+  }
+  const apply = form.getByRole('button', { name: 'Apply', exact: true })
+  await expect(apply).toHaveClass(/btn-primary/)
+  const buttonColors = await apply.evaluate(element => {
+    const style = getComputedStyle(element)
+    return { background: style.backgroundColor, border: style.borderColor }
+  })
+  expect(buttonColors.background).toBe(buttonColors.border)
+}
+
+test('pickup and disposal filters use shared bordered inputs and primary Apply buttons', async ({ page }) => {
+  await signIn(page)
+  for (const path of ['/admin/analytics/waiting-for-pickup', '/admin/analytics/marked-as-disposed']) {
+    await page.goto(path)
+    await expect(page.locator('form.analytics-record-filters')).toBeVisible()
+    await expectAnalyticsRecordFilterStyles(page)
+  }
+})
+
 test('status chart drill-down keeps its dashboard filter in order management', async ({ page }) => {
   await signIn(page)
   await page.getByRole('button', { name: 'Last 7 Days', exact: true }).click()
@@ -356,6 +387,166 @@ test('current pickup monitoring keeps the selected range through disposal and un
   await page.getByRole('row').filter({ hasText: 'Customer 03' }).getByRole('button', { name: 'Undo' }).click()
   await expect(page).toHaveURL(/days=7(?:&|#).*#dashboard-disposals$/)
   await expect(readyRow).toBeVisible()
+})
+
+test('pickup queue opens as a full page with scoped filters and disposal', async ({ page }) => {
+  test.setTimeout(90000)
+  await signIn(page)
+  const waitingHeading = page.locator('#dashboard-waiting .analytics-heading-title')
+  await expect(waitingHeading.getByRole('heading', { name: 'Orders waiting for pickup' })).toBeVisible()
+  await expect(waitingHeading.locator('.analytics-pill')).toContainText('waiting')
+  const dashboardCount = Number(await page.locator('[data-analytics-value=waiting]').textContent())
+  const dashboardTable = page.locator('#dashboard-waiting table.analytics-table')
+  const dashboardTableStyle = await dashboardTable.evaluate((table) => {
+    const header = table.querySelector('th')
+    const cell = table.querySelector('td')
+    const numericCell = table.querySelector('.analytics-num')
+    const headerStyle = getComputedStyle(header!)
+    const cellStyle = getComputedStyle(cell!)
+    return {
+      tableLayout: getComputedStyle(table).tableLayout,
+      minWidth: getComputedStyle(table).minWidth,
+      headerPadding: headerStyle.padding,
+      headerColor: headerStyle.color,
+      headerFontSize: headerStyle.fontSize,
+      cellPadding: cellStyle.padding,
+      cellFontSize: cellStyle.fontSize,
+      numericAlignment: getComputedStyle(numericCell!).textAlign,
+    }
+  })
+  const viewAll = page.locator('#dashboard-waiting').getByRole('link', { name: 'View all' })
+  await expect(viewAll).toHaveAttribute('href', '/admin/analytics/waiting-for-pickup')
+  await viewAll.click()
+  await expect(page).toHaveURL(/\/admin\/analytics\/waiting-for-pickup$/)
+  await expect(page.getByRole('heading', { name: 'Orders Waiting for Pickup', exact: true })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Operations')
+  await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Orders Waiting for Pickup')
+  await expect(page.getByRole('link', { name: 'Back to Dashboard' })).toBeVisible()
+  const table = page.getByRole('table', { name: 'Orders waiting for pickup' })
+  const fullPageTableStyle = await table.evaluate((element) => {
+    const header = element.querySelector('th')
+    const cell = element.querySelector('td')
+    const numericCell = element.querySelector('.analytics-num')
+    const headerStyle = getComputedStyle(header!)
+    const cellStyle = getComputedStyle(cell!)
+    return {
+      tableLayout: getComputedStyle(element).tableLayout,
+      minWidth: getComputedStyle(element).minWidth,
+      headerPadding: headerStyle.padding,
+      headerColor: headerStyle.color,
+      headerFontSize: headerStyle.fontSize,
+      cellPadding: cellStyle.padding,
+      cellFontSize: cellStyle.fontSize,
+      numericAlignment: getComputedStyle(numericCell!).textAlign,
+    }
+  })
+  expect(fullPageTableStyle).toEqual(dashboardTableStyle)
+  for (const column of ['Order', 'Customer', 'Ready', 'Time Left', 'Total', 'Risk', 'Action']) {
+    await expect(table.getByRole('columnheader', { name: column, exact: true })).toBeVisible()
+  }
+  await expect(page.locator('.dashboard-records-footer')).toContainText(`of ${dashboardCount} orders`)
+  await expect(page.locator('#waiting-sort')).toHaveValue('risk_desc')
+
+  await page.goBack()
+  await expect(page.locator('[data-analytics-kpi=waiting]')).toBeVisible()
+  await page.goForward()
+  await expect(page).toHaveURL(/\/admin\/analytics\/waiting-for-pickup$/)
+
+  await page.getByRole('searchbox', { name: 'Search orders' }).fill('Customer 03')
+  await page.getByRole('button', { name: 'Apply', exact: true }).click()
+  await expect(page.locator('.active-filter-banner')).toContainText('Search: Customer 03')
+  const matchingRow = table.locator('tbody tr').filter({ hasText: 'Customer 03' })
+  await expect(matchingRow).toHaveCount(1)
+  await expect(matchingRow.locator('[name=return_to]')).toHaveValue('waiting_page')
+  await matchingRow.getByRole('button', { name: 'Mark as Disposed', exact: true }).click()
+  await expect(page).toHaveURL(/\/admin\/analytics\/waiting-for-pickup/)
+  await expect(page.locator('.active-filter-banner')).toContainText('Search: Customer 03')
+  await expect(page.locator('table tbody tr').filter({ hasText: 'Customer 03' })).toHaveCount(0)
+
+  await page.getByRole('link', { name: 'Back to Dashboard' }).click()
+  const disposedRow = page.locator('#dashboard-disposals tr').filter({ hasText: 'Customer 03' })
+  await expect(disposedRow.getByRole('button', { name: 'Undo', exact: true })).toBeVisible()
+  await disposedRow.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(page.locator('#dashboard-waiting')).toContainText('Customer 03')
+})
+
+test('marked-as-disposed dashboard table opens a styled, filterable full-page view', async ({ page }) => {
+  test.setTimeout(90000)
+  await signIn(page)
+  const readyRow = page.locator('#dashboard-waiting tbody tr').filter({ hasText: 'Customer 03' })
+  const reference = await readyRow.locator('td').first().innerText()
+  await readyRow.getByRole('button', { name: 'Mark as Disposed', exact: true }).click()
+  await expect(page.locator('#dashboard-disposals')).toContainText(reference)
+  const disposalsHeading = page.locator('#dashboard-disposals .analytics-heading-title')
+  await expect(disposalsHeading.getByRole('heading', { name: 'Marked as disposed' })).toBeVisible()
+  await expect(disposalsHeading.locator('.analytics-pill')).toContainText('total')
+
+  const dashboardTable = page.locator('#dashboard-disposals table.analytics-table')
+  const dashboardCountText = await page.locator('#dashboard-disposals .analytics-pill').textContent()
+  const dashboardCount = Number(dashboardCountText?.match(/\d+/)?.[0] || 0)
+  const tableStyle = await dashboardTable.evaluate((table) => {
+    const header = table.querySelector('th')
+    const cell = table.querySelector('td')
+    const numericCell = table.querySelector('.analytics-num')
+    const headerStyle = getComputedStyle(header!)
+    const cellStyle = getComputedStyle(cell!)
+    return {
+      tableLayout: getComputedStyle(table).tableLayout,
+      minWidth: getComputedStyle(table).minWidth,
+      headerPadding: headerStyle.padding,
+      headerColor: headerStyle.color,
+      headerFontSize: headerStyle.fontSize,
+      cellPadding: cellStyle.padding,
+      cellFontSize: cellStyle.fontSize,
+      numericAlignment: getComputedStyle(numericCell!).textAlign,
+    }
+  })
+  const viewAll = page.locator('#dashboard-disposals').getByRole('link', { name: 'View all' })
+  await expect(viewAll).toHaveAttribute('href', '/admin/analytics/marked-as-disposed')
+  await viewAll.click()
+  await expect(page).toHaveURL(/\/admin\/analytics\/marked-as-disposed$/)
+  await expect(page.getByRole('heading', { name: 'Marked as Disposed', exact: true })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Marked as Disposed')
+  await expect(page.getByRole('link', { name: 'Back to Dashboard' })).toBeVisible()
+  const table = page.getByRole('table', { name: 'Orders marked as disposed' })
+  for (const column of ['Order', 'Customer', 'Marked On', 'Total', 'Action']) {
+    await expect(table.getByRole('columnheader', { name: column, exact: true })).toBeVisible()
+  }
+  await expect(page.locator('.dashboard-records-footer')).toContainText(`of ${dashboardCount} records`)
+  expect(await table.evaluate((element) => {
+    const header = element.querySelector('th')
+    const cell = element.querySelector('td')
+    const numericCell = element.querySelector('.analytics-num')
+    const headerStyle = getComputedStyle(header!)
+    const cellStyle = getComputedStyle(cell!)
+    return {
+      tableLayout: getComputedStyle(element).tableLayout,
+      minWidth: getComputedStyle(element).minWidth,
+      headerPadding: headerStyle.padding,
+      headerColor: headerStyle.color,
+      headerFontSize: headerStyle.fontSize,
+      cellPadding: cellStyle.padding,
+      cellFontSize: cellStyle.fontSize,
+      numericAlignment: getComputedStyle(numericCell!).textAlign,
+    }
+  })).toEqual(tableStyle)
+  await expect(table.getByRole('button', { name: 'Undo', exact: true }).first()).toBeVisible()
+
+  await page.goBack()
+  await expect(page.locator('#dashboard-disposals')).toBeVisible()
+  await page.goForward()
+  await expect(page).toHaveURL(/\/admin\/analytics\/marked-as-disposed$/)
+  await page.getByRole('searchbox', { name: 'Search orders or customers' }).fill(reference)
+  await page.getByRole('button', { name: 'Apply', exact: true }).click()
+  await expect(page.locator('.active-filter-banner')).toContainText(`Search: ${reference}`)
+  const searchedRow = page.getByRole('table', { name: 'Orders marked as disposed' }).locator('tbody tr')
+  await expect(searchedRow).toHaveCount(1)
+  await searchedRow.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(page).toHaveURL(/\/admin\/analytics\/marked-as-disposed/)
+  await expect(page.locator('.active-filter-banner')).toContainText(`Search: ${reference}`)
+  await expect(page.getByRole('table', { name: 'Orders marked as disposed' }).locator('tbody tr')).toHaveCount(0)
+  await page.getByRole('link', { name: 'Back to Dashboard' }).click()
+  await expect(page.locator('#dashboard-waiting')).toContainText('Customer 03')
 })
 
 test('export ranges, filters and saved columns stay independent of the dashboard', async ({ page }) => {
