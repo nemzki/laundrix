@@ -5,6 +5,7 @@ exercise the real code paths; nothing is written to your real database.
 Run: pytest tests/laundry/test_analytics_system.py -q
 """
 import itertools
+import re
 from datetime import date, timedelta
 from decimal import Decimal
 from urllib.parse import parse_qs, urlparse
@@ -102,7 +103,8 @@ def test_trains_automatically_when_enough_confirmed_orders(app, admin_client, me
     runs = system_runs()
     assert len(runs) == 1 and runs[0].is_active
     assert runs[0].n_orders == 120 and runs[0].n_disposed == 24 and runs[0].labels_simulated is False
-    assert "Trained" in html and "<th>Risk</th>" in html
+    assert "Trained" in html
+    assert re.search(r'<th\b[^>]*>\s*Risk\s*</th>', html)
     admin_client.get("/admin/analytics/", follow_redirects=True)                      # no new data -> no retraining
     assert len(system_runs()) == 1
 

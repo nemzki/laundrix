@@ -14,7 +14,7 @@ def test_orders_list_matches_the_existing_order_summary(admin_client, catalog):
     row = re.search(r'<tr data-ref="%s".*?</tr>' % re.escape(reference), html, re.S).group(0)
     assert str(escape(order.customer_name)) in row
     assert order.customer_contact in row
-    assert f'href="/orders/{reference}"' in row                               # link to the order page
+    assert re.search(fr'href="/orders/{re.escape(reference)}(?:\?|")', row)   # detail page, optionally preserving return context
     # Scoped to this order's row: the page also holds a hidden summary-dialog placeholder with the same words.
     assert ('Awaiting receipt' in row) == (not order.received_at)
     assert 'tracking_token' not in html and 'qr_code' not in html

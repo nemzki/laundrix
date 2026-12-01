@@ -18,21 +18,53 @@ async function expectAnalyticsRecordFilterStyles(page: Page) {
   const controls = await form.locator('input.input, select.input').evaluateAll(elements =>
     elements.map(element => {
       const style = getComputedStyle(element)
-      return { borderWidth: style.borderTopWidth, borderStyle: style.borderTopStyle, borderColor: style.borderTopColor }
+      return {
+        borderWidth: style.borderTopWidth,
+        borderStyle: style.borderTopStyle,
+        borderColor: style.borderTopColor,
+        borderRadius: style.borderTopLeftRadius,
+      }
     }))
   expect(controls.length).toBeGreaterThan(1)
   for (const control of controls) {
     expect(control.borderWidth).toBe('1px')
     expect(control.borderStyle).not.toBe('none')
     expect(control.borderColor).not.toBe('transparent')
+    expect(control.borderRadius).toBe('8px')
   }
   const apply = form.getByRole('button', { name: 'Apply', exact: true })
   await expect(apply).toHaveClass(/btn-primary/)
-  const buttonColors = await apply.evaluate(element => {
+  const applyStyle = await apply.evaluate(element => {
     const style = getComputedStyle(element)
-    return { background: style.backgroundColor, border: style.borderColor }
+    return { background: style.backgroundColor, border: style.borderColor, radius: style.borderTopLeftRadius }
   })
-  expect(buttonColors.background).toBe(buttonColors.border)
+  expect(applyStyle.background).toBe(applyStyle.border)
+  expect(applyStyle.radius).toBe('8px')
+  await apply.hover()
+  const applyHover = await apply.evaluate(element => {
+    const style = getComputedStyle(element)
+    return { background: style.backgroundColor, border: style.borderColor, opacity: style.opacity }
+  })
+  expect(applyHover).toEqual({ background: applyStyle.background, border: applyStyle.border, opacity: '0.9' })
+
+  const reset = form.getByRole('link', { name: 'Reset' })
+  const resetStyle = await reset.evaluate(element => {
+    const style = getComputedStyle(element)
+    return {
+      background: style.backgroundColor,
+      border: style.borderColor,
+      radius: style.borderTopLeftRadius,
+    }
+  })
+  expect(resetStyle.radius).toBe('8px')
+  await reset.hover()
+  const resetHover = await reset.evaluate(element => {
+    const style = getComputedStyle(element)
+    return { background: style.backgroundColor, border: style.borderColor, color: style.color }
+  })
+  expect(resetHover.background).toBe(resetStyle.background)
+  expect(resetHover.border).toBe(resetStyle.border)
+  expect(resetHover.color).not.toBe(applyStyle.background)
 }
 
 test('pickup and disposal filters use shared bordered inputs and primary Apply buttons', async ({ page }) => {

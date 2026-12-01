@@ -270,7 +270,8 @@ def test_staff_dashboard_has_work_queues_and_no_analytics(staff_client, pay):
     match = re.search(r'id="laundrix-dashboard-data">(.*?)</script>', page(staff_client, "/dashboard/staff"), re.DOTALL)
     assert match is not None
     data = json.loads(match.group(1))
-    assert data["description"] == "" and data["popular"] == [] and data["recent"] == []
+    assert data["description"] == "Prioritize orders awaiting confirmation, processing, and pickup."
+    assert data["popular"] == [] and data["recent"] == []
     assert [m["key"] for m in data["metrics"]] == [
         "awaiting_receipt", "pending", "processing", "ready", "today", "owing_count"]
     assert {m["group"] for m in data["metrics"]} == {"Order Queue", "Today"}

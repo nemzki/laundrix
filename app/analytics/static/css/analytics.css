@@ -75,6 +75,18 @@
 .analytics-heading-title .analytics-pill { flex: 0 0 auto; }
 .analytics-record-filters :is(input.input, select.input) {
   border: 1px solid var(--lx-paint-border, #cbd5e1);
+  border-radius: 8px;
+}
+.analytics-record-filters .btn { border-radius: 8px; }
+.analytics-record-filters .btn-primary:hover {
+  background: var(--lx-primary);
+  border-color: var(--lx-primary);
+  opacity: .9;
+}
+.analytics-record-filters .btn-outline:hover {
+  background: var(--lx-surface);
+  border-color: var(--lx-border);
+  color: var(--lx-paint-secondary, #475569);
 }
 
 .analytics-sub { display: block; margin: 2px 0 0; color: var(--muted-foreground, #64748b); font-size: 12px; font-weight: 400; line-height: 1.4; }
